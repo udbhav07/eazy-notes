@@ -1,0 +1,25 @@
+{
+  "name": "eazy-notes",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/build.ts --watch",
+    "check": "tsc --noEmit && eslint . && prettier --check --no-error-on-unmatched-pattern \"{src,scripts,test}/**/*.{ts,js,json,html,css}\" \"*.{ts,js}\" package.json tsconfig.json .prettierrc \".github/**/*.yml\"",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "build": "node scripts/build.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/chrome": "0.3.10",
+    "@types/node": "26.6.11",
+    "esbuild": "0.28.2",
+    "eslint": "10.16.0",
+    "fake-indexeddb": "6.2.9",
+    "prettier": "3.10.2",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  }
+}
