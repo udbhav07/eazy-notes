@@ -1,6 +1,6 @@
 # Architecture — eazy-notes
 
-How eazy-notes is built and why. Product behaviour lives in [PRD.md](../../PRD.md) and is referenced by ID (M-nn). Source IDs in brackets (FR-n, NFR-n, P-n, D-n) point to the rough design inputs in [docs/design/](../design/), which this document replaces as the technical reference.
+How eazy-notes is built and why. Product behaviour lives in [PRD.md](PRD.md) and is referenced by ID (M-nn). Source IDs in brackets (FR-n, NFR-n, P-n, D-n) point to the rough design inputs in [docs/design/](../design/), which this document replaces as the technical reference.
 
 ---
 
@@ -121,9 +121,9 @@ Pin every package to an exact version in `package.json` (no `^`/`~`); commit `pa
 
 ```
 eazy-notes/
-├── PRD.md                       product source of truth
+├── CLAUDE.md                    agent house rules (auto-loaded from the root)
 ├── docs/
-│   ├── AI/                      the five build docs (PRD, Architecture, CLAUDE, implementation plan, progress)
+│   ├── AI/                      build docs: PRD.md (product source of truth), Architecture, implementation plan, progress; CLAUDE.md here points to the root one
 │   └── design/                  rough inputs (REQUIREMENTS, DESIGN); historical, not edited
 ├── src/
 │   ├── manifest.base.json       everything shared by both manifests
@@ -1071,7 +1071,7 @@ Prototype items come from REQUIREMENTS §14 and DESIGN §12 step 0; all fallback
 | R-15 | Google fake drifts from real API behaviour | Tests pass, production fails | Manual real-account checklist before each release; update the fake whenever a real-world bug is found. |
 | R-16 | A link-public screenshot outlives the few seconds (crash + browser never restarts the SW) | Privacy (Key rules) | Cleanup runs on every sync run, startup and disconnect; random file names; document in the privacy policy. |
 | R-17 | Users with Chrome sign-in disabled by policy can't connect | Can't sync | Clear message; local use + export still work (PRD "Not for" covers non-Google users). |
-| Q-1 | Root `PRD.md` vs empty `docs/AI/PRD.md` | Two places for the source of truth | Recommend moving `PRD.md` into `docs/AI/` so all five build docs sit together, and updating links. |
+| Q-1 | Root `PRD.md` vs empty `docs/AI/PRD.md` | Two places for the source of truth | Resolved: `PRD.md` moved to `docs/AI/`; links updated. |
 
 ---
 
