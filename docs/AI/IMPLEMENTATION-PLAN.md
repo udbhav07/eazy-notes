@@ -1,7 +1,7 @@
 # Implementation Plan — eazy-notes
 
 ## How to use this plan
-Work top to bottom. A task can start as soon as everything in its **Depends on** list is done; tasks listed as **Parallel-safe** can run at the same time because they own different files. Status lives in [progress.md](progress.md), not here. Product behaviour is in [PRD.md](PRD.md) (M-IDs); design is in [Architecture.md](Architecture.md) (§ numbers). Every task follows [CLAUDE.md](../../CLAUDE.md) and the rules in `docs/internal/` that apply to this project. Rules written for other kinds of project (AWS/CDK infrastructure, servers, metrics, feature flags) don't apply: this is a serverless browser extension with no telemetry (PRD Privacy, Architecture §2).
+Work top to bottom. A task can start as soon as everything in its **Depends on** list is done; tasks listed as **Parallel-safe** can run at the same time because they own different files. Status lives in [PROGRESS.md](PROGRESS.md), not here. Product behaviour is in [PRD.md](PRD.md) (M-IDs); design is in [ARCHITECTURE.md](ARCHITECTURE.md) (§ numbers). Every task follows [CLAUDE.md](../../CLAUDE.md) and the rules in `docs/internal/` that apply to this project. Rules written for other kinds of project (AWS/CDK infrastructure, servers, metrics, feature flags) don't apply: this is a serverless browser extension with no telemetry (PRD Privacy, Architecture §2).
 
 **Ownership rule.** A file belongs to one task at a time. If a task edits a file that an earlier task created, it depends on that task. Several tasks create **stubs**: exported functions that throw `AppError('internal')` or do nothing, with the right signatures. Stubs let shared files (router, listeners, views, settings sections) be written once, so later tasks can fill them in without touching the shared file.
 
@@ -9,7 +9,7 @@ Work top to bottom. A task can start as soon as everything in its **Depends on**
 
 ## Milestones
 1. **Runnable skeleton**: the extension loads, the popup gets a reply from the service worker, and check/test/e2e/build/CI pass.
-2. **Setup and prototype spikes**: Google Cloud and the extension ID are set up. R-1…R-9 (Architecture §18) are answered and recorded in progress.md.
+2. **Setup and prototype spikes**: Google Cloud and the extension ID are set up. R-1…R-10 (Architecture §18) are answered and recorded in PROGRESS.md.
 3. **Contracts and local text save**: select text, press Ctrl+Shift+S, and a toast appears with the note in IndexedDB. Right-click save also works.
 4. **Popup and notebooks (local)**: note list with search and filters, quick switcher, notebook create/rename/delete, move, delete with undo, settings.
 5. **Screenshots**: Ctrl+Shift+X, drag, an exact crop is saved, plus a thumbnail and a full-size viewer.
@@ -59,7 +59,7 @@ Goal: `npm run dev` builds an unpacked extension that loads. The popup sends one
 ---
 
 ## Milestone 2 — Setup and prototype spikes
-Goal: Google Cloud and the extension ID are ready, and every prototype risk in Architecture §18 (R-1…R-9) has a recorded answer. Spike code is throwaway: it lives on `spike/*` branches and is never merged. The lead writes each result (works / fallback chosen) into `progress.md` under "Spike results". M2 runs alongside M3–M6. M7 must not start until T-2.3 is recorded.
+Goal: Google Cloud and the extension ID are ready, and every prototype risk in Architecture §18 (R-1…R-10) has a recorded answer. Spike code is throwaway: it lives on `spike/*` branches and is never merged. The lead writes each result (works / fallback chosen) into `PROGRESS.md` under "Spike results". M2 runs alongside M3–M6. M7 must not start until T-2.3 is recorded.
 
 ### T-2.1 — Google Cloud, OAuth client and extension ID (human-in-the-loop)
 - PRD: M-36 (prerequisite), M-50 (prerequisite)
@@ -96,8 +96,8 @@ Goal: Google Cloud and the extension ID are ready, and every prototype risk in A
   4. R-9: time a cold and a warm SW save (hotkey to toast) with a ~150 KB SW bundle.
   5. R-10: check whether the SW receives `online`.
   6. Report each result as works or fallback-needed, with evidence, to the lead.
-- Done when: the lead has recorded R-1, R-2, R-3, R-8, R-9 and R-10 in `progress.md`, each with the fallback picked from §18 if one is needed.
-- Commit point: none on `main`. The lead's `progress.md` update goes in their next status commit.
+- Done when: the lead has recorded R-1, R-2, R-3, R-8, R-9 and R-10 in `PROGRESS.md`, each with the fallback picked from §18 if one is needed.
+- Commit point: none on `main`. The lead's `PROGRESS.md` update goes in their next status commit.
 
 ### T-2.3 — Spike: Google APIs from the service worker
 - PRD: M-19, M-36, M-38, M-40
@@ -112,7 +112,7 @@ Goal: Google Cloud and the extension ID are ready, and every prototype risk in A
   3. R-6: create a named range around appended text, edit text before, inside and after it in the Doc UI, then read the range back.
   4. R-7: create a folder with `appProperties`, remove and reinstall the extension, and find the folder again with `drive.file`.
   5. Report the results to the lead.
-- Done when: R-4…R-7 are recorded in `progress.md`. If R-5 fails, the lead stops and escalates to the user before M7 (Architecture §19: M-40 has no fallback).
+- Done when: R-4…R-7 are recorded in `PROGRESS.md`. If R-5 fails, the lead stops and escalates to the user before M7 (Architecture §19: M-40 has no fallback).
 - Commit point: none on `main`.
 
 ---
@@ -511,7 +511,7 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
 - PRD: M-29, M-30, M-42, M-44, M-46 (banner), M-47 (banner)
 - Architecture refs: §10.2 "User sees", §11 "What the user sees", §5.3 `notices`
 - Role: frontend + SW
-- Depends on: T-7.6, T-4.4
+- Depends on: T-7.6, T-4.4, T-5.2 (both edit `noteRow.ts`)
 - Parallel-safe with: T-7.7, T-7.8, T-7.10
 - Files owned: `src/popup/components/header.ts` (sync states), `src/popup/components/noteRow.ts` (⚠ + Retry), `src/popup/views/list.ts` (notices banners), `src/sw/sync/runner.ts` (`retryNote`, `retryNow`), `test/e2e/sync-status.spec.ts`
 - Steps:

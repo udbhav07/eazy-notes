@@ -213,7 +213,7 @@ None open. All were settled with the founder on 2026-12-05 and are recorded as D
 - **Q-14 When to alert:** only when a note becomes ⚠ or Drive-full pausing starts, never for retries still in progress [FR-33a].
 
 ## Technical notes found in sources
-*Not part of the PRD. Set aside for Architecture.md.*
+*Not part of the PRD. Set aside for ARCHITECTURE.md.*
 - Platform: Chrome extension, Manifest V3. Supports current and previous stable Chrome only.
 - Stack (DESIGN §1): TypeScript (strict), no UI framework, esbuild + `tsc --noEmit`, Vitest + fake-indexeddb, Playwright. One runtime dependency: Turndown + GFM plugin. Node pinned via `.nvmrc`. Separate dev manifest (with `key`) and store manifest.
 - Permissions: `storage`, `unlimitedStorage`, `contextMenus`, `activeTab`, `scripting`, `downloads`, `identity` + `oauth2` (`drive.file`), `alarms`, `clipboardWrite`, `offscreen`, `notifications` (install warning "Display notifications"); optional `clipboardRead`. No host permissions (to be confirmed by prototype; fallback is `https://www.googleapis.com/*`).
