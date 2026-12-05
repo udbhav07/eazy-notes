@@ -47,7 +47,7 @@ Chrome extensions run JavaScript (and WebAssembly). Every option compiles to Jav
 
 | Context | Lifetime | Job |
 |---|---|---|
-| **Service worker** | wakes on events, sleeps after ~30 s idle | All writes; save pipeline; sync engine; Google calls; injects page scripts; badge |
+| **Service worker** | wakes on events, sleeps after ~30 s idle | All writes; save pipeline; sync engine; Google calls; injects page scripts; badge; sync alerts (§5.5) |
 | **probe** (page) | one function call per frame | Has a non-whitespace selection (incl. text boxes)? has focus? focused element? password field? |
 | **capture** (page) | injected into one chosen frame | Selection → `{plain, markdown}` (Turndown); `execCommand('copy')` for fallback A |
 | **ui** (page) | injected on demand | Toast (FR-18) and screenshot overlay (FR-9) |
@@ -60,7 +60,7 @@ Chrome extensions run JavaScript (and WebAssembly). Every option compiles to Jav
 
 ```
 permissions:          storage, unlimitedStorage, contextMenus, activeTab, scripting,
-                      downloads, identity, alarms, clipboardWrite, offscreen
+                      downloads, identity, alarms, clipboardWrite, offscreen, notifications
 optional_permissions: clipboardRead
 oauth2.scopes:        https://www.googleapis.com/auth/drive.file
 host_permissions:     (none)
@@ -88,7 +88,7 @@ Exactly REQUIREMENTS §8 (NFR-3). No content scripts. Incognito: Chrome's defaul
 
 Every page sets `db.onversionchange = () => db.close()` so an open popup never blocks an upgrade (NFR-13).
 
-**`chrome.storage.local`** (small, persistent): `settingsVersion`, `activeNotebookId`, `listFilter` (`'active'|'all'`), `google {status, email, permissionId, folderId, screenshotsFolderId, pausedReason?}`, `docCache {notebookId → {docId, revisionId, endIndex, endsEmpty}}`, `lastExportAt`, `notices[]` (one-time banners), `errorLog[]` (last 20 `{at, opKind, class, reason}`, never content or URLs).
+**`chrome.storage.local`** (small, persistent): `settingsVersion`, `activeNotebookId`, `listFilter` (`'active'|'all'`), `google {status, email, permissionId, folderId, screenshotsFolderId, pausedReason?}`, `docCache {notebookId → {docId, revisionId, endIndex, endsEmpty}}`, `lastExportAt` (set only by an all-notebooks export, D-27), `pendingAlerts {syncFailed?: count, driveFull?: true}` (for the next save toast and the badge, §5.5), `notices[]` (one-time banners), `errorLog[]` (last 20 `{at, opKind, class, reason}`, never content or URLs).
 
 **`chrome.storage.session`** (memory, cleared on browser restart): `popupIntent {view, at}`, `pendingSave {tabId, frameId, mode, at}`, `lastFallbackHash`.
 
@@ -147,6 +147,7 @@ hotkey ─► SW onCommand('save-selection')               (activeTab granted)
   4. capture → {plain, markdown}; trimmed plain empty → "Nothing selected"; title/url from tab
   5. one IDB transaction: put note (sync 'pending'), add QueueOp append
   6. inject ui → toast "Added to <Notebook> notes"  (✓ badge if injection fails)
+     + if pendingAlerts is set: second line with the alert message (§5.5), then clear it
   7. post 'db' change; kick sync engine (not awaited)
 ```
 
@@ -257,9 +258,9 @@ Classified on Google's `error.errors[0].reason` / `error.status`, not the HTTP c
 
 | Class | Examples | Effect | User sees |
 |---|---|---|---|
-| **Global pause** | 401 after one token refresh, `insufficientPermissions` (account-level), missing `drive.file` scope, account changed, `storageQuotaExceeded`, Chrome sign-in disabled | Stop; `google.status='reconnect'` or `pausedReason='driveFull'` (re-check every 30 min) | Header: "Reconnect Google" / "Google Drive is full. Free space, then retry" + **Retry now** |
+| **Global pause** | 401 after one token refresh, `insufficientPermissions` (account-level), missing `drive.file` scope, account changed, `storageQuotaExceeded`, Chrome sign-in disabled | Stop; `google.status='reconnect'` or `pausedReason='driveFull'` (re-check every 30 min; entering driveFull raises a sync alert, §5.5) | Header: "Reconnect Google" / "Google Drive is full. Free space, then retry" + **Retry now** |
 | **Transient** | network, timeout, 5xx, 429, `rateLimitExceeded`, `userRateLimitExceeded`, revision conflict ×3, SW killed | `waiting`, backoff 30 s → 2 m → 10 m → 30 m; 429 uses `Retry-After` (or 5 s → 60 s). **Limit:** 8 attempts, 5 kills or 24 h since `firstTriedAt` → becomes per-note permanent ("Couldn't sync after several tries"). **Being offline never counts:** a failed fetch while `navigator.onLine` is false, or a connection failure (fetch rejects with `TypeError` — DNS, connection refused — before any response), doesn't increase `attempts` or start `firstTriedAt`, so notes saved on a long trip all stay ⏳ (flow 4). **Timeouts always count** (`AbortSignal.timeout` → `TimeoutError`), so an upload that keeps timing out still reaches the limit and can't block the queue | Header: "Offline · N waiting" or "Syncing…" |
-| **Per-note permanent** | 400 bad image, request too large, Doc over size limit, organisation blocks link sharing, attempt limit reached | Op `failed`, note ⚠ with reason; queue moves on | ⚠ + Retry on the note; one-time notice for the organisation case |
+| **Per-note permanent** | 400 bad image, request too large, Doc over size limit, organisation blocks link sharing, attempt limit reached | Op `failed`, note ⚠ with reason; queue moves on; sync alert (§5.5) | ⚠ + Retry on the note; one-time notice for the organisation case |
 | **Recreate** | Doc/folder 404 or `trashed`, `appNotAuthorizedToFile`, `insufficientFilePermissions` on a Doc | **append:** clear the ID, recreate, notice (FR-35), retry. **move source:** skip the removal, continue with the append. **rename:** clear `docId`, drop the op | Banner "React Doc was deleted in Drive, so a new one was created" |
 
 **Retry** on a failed note re-adds its op with a new `seq` (end of the Doc, FR-32) and shows ⏳ at once. **Retry now** (header) clears `pausedReason`/`nextAt` and kicks the runner.
@@ -273,6 +274,18 @@ Classified on Google's `error.errors[0].reason` / `error.status`, not the HTTP c
 | `append` | ensure folder (trashed check) → ensure Doc for `note.notebookId` (trashed check once per Doc per run) → write text or image (§6) → note `synced`, `docId`, `rangeName`, `contentHash` → if the notebook changed meanwhile, add a `move` op |
 | `move` | remove from `note.docId` (§6.4; skipped if the note has no `docId`) → append into the current notebook |
 | `rename` | skip if no `docId`; else `drive.files.update(docId, {name})` |
+
+### 5.5 Sync alerts (FR-33a, D-24)
+
+Raised when an op becomes `failed` (per-note permanent, including the attempt limit) and when `pausedReason` becomes `driveFull`. Never while an op is still `waiting`.
+
+1. `chrome.notifications.create(id, {type:'basic', iconUrl, title:'eazy-notes', message})`. Shown by the OS as **eazy-notes: <message>**.
+   - id `'sync-failed'`: "N notes didn't sync. Open eazy-notes to retry." (N = count of `failed` notes; same id replaces the previous one).
+   - id `'drive-full'`: "Google Drive is full. Notes are waiting to sync." Once per pause; cleared when the pause ends.
+2. Badge "!" until the popup opens (popup open clears it).
+3. `pendingAlerts` in `chrome.storage.local`; the next save's toast adds the same message as a second line, then clears it (§4.2 step 6). The page toast can't be shown earlier because there's no tab access outside a user gesture (NFR-3).
+
+Rule-tested with the runner: a transient failure raises nothing; reaching the attempt limit raises one alert; driveFull raises one per pause.
 
 ---
 
@@ -330,7 +343,7 @@ Classified on Google's `error.errors[0].reason` / `error.status`, not the HTTP c
 
 ### 6.6 Export (FR-24, FR-25)
 
-Popup → SW `export(notebookId|all)` → offscreen builds Markdown (notebook → source → time; Markdown escaped, only http/https links kept) and a store-only zip (`notes.md`, `images/<noteId>.png`) → returns a blob URL → SW `downloads.download({url, filename:'eazy-notes/eazy-notes-<safe name>-<YYYY-MM-DD>.zip'})` → on `downloads.onChanged` complete/interrupted → SW tells offscreen `{revoke: url}` → set `lastExportAt`. Safe name: remove `/\:*?"<>|`, leading dots, trailing spaces.
+Popup → SW `export(notebookId|all)` → offscreen builds Markdown (notebook → source → time; Markdown escaped, only http/https links kept) and a store-only zip (`notes.md`, `images/<noteId>.png`) → returns a blob URL → SW `downloads.download({url, filename:'eazy-notes/eazy-notes-<safe name>-<YYYY-MM-DD>.zip'})` → on `downloads.onChanged` complete/interrupted → SW tells offscreen `{revoke: url}` → on complete of an **all-notebooks** export, set `lastExportAt` (D-27). Safe name: remove `/\:*?"<>|`, leading dots, trailing spaces.
 
 ---
 
@@ -376,7 +389,7 @@ Active notebook dropdown · Google state · counts, always shown together, e.g. 
 
 ### 7.4 Settings and welcome (FR-23, FR-37)
 
-Settings: Google (connect/disconnect/reconnect, email, Open Drive folder) · Notebooks (rename, delete; not for Inbox) · Shortcuts (from `commands.getAll()`, "not set" shown; "Change shortcuts" opens `chrome://extensions/shortcuts` via `tabs.create`) · Copy fallback switch (reads `permissions.contains`; off → `permissions.remove`) · Export + last backup · About (one-way sync line, uninstall warning, support link, privacy policy, Copy debug info, version).
+Settings: Google (connect/disconnect/reconnect, email, Open Drive folder) · Notebooks (rename, delete; not for Inbox) · Shortcuts (all 4 commands from `commands.getAll()`, "not set" shown; a **Change** button per row opens `chrome://extensions/shortcuts` via `tabs.create`, since Chrome has no API to set shortcuts; values re-read each time the popup opens) · Copy fallback switch (reads `permissions.contains`; off → `permissions.remove`) · Export + last backup · About (one-way sync line, uninstall warning, support link to GitHub issues, privacy policy, Copy debug info, version).
 Welcome reuses the Google, Shortcuts and Copy-fallback components; the pin hint shows only while `action.getUserSettings().isOnToolbar` is false.
 
 ### 7.5 Toast (FR-18)
@@ -432,6 +445,7 @@ test/        unit/ e2e/ fakes/googleFake.ts fixtures/
 - Message sender check (§8).
 - Clipboard: read only during a fallback save on a non-restricted page; previous clipboard kept in offscreen memory only; sentinel check prevents saving stale content; `lastFallbackHash` in `storage.session`. Privacy policy notes that a restored clipboard comes back as plain text.
 - Password fields never read (§4.2).
+- Sync alert notifications contain counts and fixed text only, never note content, titles or URLs (they can show on the lock screen).
 - Temporary Drive files: random names, link-public for seconds, always deleted (§6.2); privacy policy mentions this and that the Doc keeps the dead image URL.
 - Tokens: never stored by us; revoke by POST; scrubbed from logs and debug info.
 - Incognito: Chrome's default — off unless the user allows the extension in incognito; then it works as in normal windows. The privacy policy says that saves made in incognito (when allowed) are kept and synced like any other.
@@ -440,7 +454,7 @@ test/        unit/ e2e/ fakes/googleFake.ts fixtures/
 
 ## 11. Testing
 
-- **Unit (Vitest + fake-indexeddb):** error classifier table (incl. attempt/kill/24 h limits); `buildAppend` paragraph list after 3 appends from each start state (`"\n"`, `"X\n"`, `"X\n\n"`, heading X, bullet X, emoji/surrogates, stripped characters) and that the user's paragraph style is untouched; `buildRemove` (separator removed, final newline kept); sanitiser; crop scale; zip round-trip with a real unzip; copy table; name rules; Drive query escaping; restricted-URL list; runner ordering (transient holds the head, permanent moves on, limit demotes a stuck head, offline failures don't count toward the limit, killed op counted, delete+undo restores `seq`, head op of a deleted or missing note is dropped/parked); grant flow (popup closed before vs after 'requesting'); migrations from fixture data N-1.
+- **Unit (Vitest + fake-indexeddb):** error classifier table (incl. attempt/kill/24 h limits); `buildAppend` paragraph list after 3 appends from each start state (`"\n"`, `"X\n"`, `"X\n\n"`, heading X, bullet X, emoji/surrogates, stripped characters) and that the user's paragraph style is untouched; `buildRemove` (separator removed, final newline kept); sanitiser; crop scale; zip round-trip with a real unzip; copy table; name rules; Drive query escaping; restricted-URL list; runner ordering (transient holds the head, permanent moves on, limit demotes a stuck head, offline failures don't count toward the limit, killed op counted, delete+undo restores `seq`, head op of a deleted or missing note is dropped/parked); sync alerts (none for transient, one on reaching the limit, one per driveFull pause, never note content); last-backup reset only by all-notebooks export; grant flow (popup closed before vs after 'requesting'); migrations from fixture data N-1.
 - **Google fake:** in-memory Drive/Docs for the endpoints used, including lost replies, revision conflicts, 429, quota, trashed files, unauthorized file.
 - **E2E (Playwright):** save on a page; text box selection; whitespace-only selection; same-origin iframe; password field ignored; strict-CSP page toast; screenshot crop at 150% zoom; switcher; move; delete/undo; export zip contents.
 - **Manual checklist:** Google Docs page, PDF viewer, cross-site iframe, chrome:// and Web Store pages (badge, clipboard untouched), real Google account, Mac shortcut text.
@@ -464,7 +478,7 @@ test/        unit/ e2e/ fakes/googleFake.ts fixtures/
 6. Delete/undo, search, list filter, move.
 7. Real Google: auth, discovery, text append with `docCache`, rate limit.
 8. Images to Docs + cleanup list.
-9. Moves and renames in Docs; trashed/recreate; notices.
+9. Moves and renames in Docs; trashed/recreate; notices; sync alerts (§5.5).
 10. Copy fallback + optional permission + grant view.
 11. Export, backup reminder, welcome page.
 12. Debug info, privacy policy, store manifest, listing, release.
@@ -492,4 +506,5 @@ Three independent reviewers (architecture/reliability, Chrome platform/Google AP
 | Notebook delete | soft delete + Doc ownership / hard delete | Hard delete; clear Doc links on its notes |
 | Folder lookup | My Drive root only / anywhere | `appProperties` tag, anywhere in Drive |
 | Incognito | block / Chrome default | Chrome default |
+| Sync alerts | page toast only / system notification / all-sites access | System notification "eazy-notes: <message>" + badge + toast at next save (D-24) |
 | Locks | `navigator.locks` / in-memory flag | In-memory single-flight flag |

@@ -32,7 +32,7 @@ Similar tools: Google Keep extension, Notion Web Clipper, Readwise/Glasp-style h
 
 | Release | What's in it |
 |---|---|
-| **MVP** | Text capture (hotkey + right-click, formatting kept locally as Markdown), region screenshot, notebooks + quick switcher hotkey, black toast, popup list/search/delete, move note to another notebook (also in Docs), notebook rename/delete, Google Docs sync (one Drive folder, one Doc per notebook, offline queue), zip export, settings view, welcome page |
+| **MVP** | Text capture (hotkey + right-click, formatting kept locally as Markdown), region screenshot, notebooks + quick switcher hotkey, black toast, popup list/search/delete, move note to another notebook (also in Docs), notebook rename/delete, Google Docs sync (one Drive folder, one Doc per notebook, offline queue, sync alerts), zip export, settings view, welcome page |
 | **v1.1** | AI cleanup, tag/comment at save, edit note, filter by site/tag, automatic notebook rules, real formatting (bold, lists, code font) in the Doc |
 | **Out of scope** | Automatic copy in Chrome's PDF viewer (debugger permission or own PDF viewer), two-way Docs sync, sync of edits/deletes to Docs, accounts/servers, mobile app, Firefox/Safari/Edge/Brave, flashcards/spaced repetition |
 
@@ -101,7 +101,7 @@ Similar tools: Google Keep extension, Notion Web Clipper, Readwise/Glasp-style h
   - works on **every** page, including `chrome://` pages, the Web Store and PDFs, because it's part of Chrome's toolbar, not drawn inside the page;
   - clicking the toolbar icon still opens the normal full popup.
   - Needs the eazy-notes icon pinned to the toolbar to appear under it. If it isn't pinned, Chrome shows the popup at the top right anyway (under the extensions puzzle icon). The welcome page asks the user to pin the icon.
-- **FR-15** The popup's list shows the active notebook by default, with an "All notebooks" option.
+- **FR-15** The popup's list shows the active notebook by default, with "All notebooks" and "Didn't sync" (only ⚠ notes) options. The header's "N didn't sync" link selects "Didn't sync".
 - **FR-16 Move a note to another notebook.** Each note in the popup has **"Move to…"**. It opens the same notebook list as the quick switcher (FR-14), inside the popup:
   - lists the existing notebooks (the note's current one is marked and can't be picked);
   - type to filter, `↑`/`↓`, `Enter` to pick, `Esc` to cancel;
@@ -117,6 +117,7 @@ Similar tools: Google Keep extension, Notion Web Clipper, Readwise/Glasp-style h
   - If the deleted notebook was active, Inbox becomes active.
   - Inbox can't be renamed or deleted.
 - Notebook names: 1 to 60 characters, unique (case-insensitive), no leading/trailing spaces. Creating or renaming to a name that's taken shows "A notebook with this name already exists".
+- No limit on the number of notebooks or notes (D-26). A Doc's practical ceiling is handled by FR-36.
 
 ### 4.4 Save notification (toast)
 
@@ -135,21 +136,21 @@ Similar tools: Google Keep extension, Notion Web Clipper, Readwise/Glasp-style h
 - **FR-22** Search by text (case-insensitive, matches note text, page title and URL), within the current notebook filter.
 - Header shows: active notebook dropdown, Google connection state, count of pending/failed syncs.
 - Links: "Open <notebook> in Google Docs" and "Open Drive folder" (shown once connected).
-- Empty states: no notes yet → "No notes yet. Select text and press Ctrl+Shift+S."; no search results → "No notes match".
+- Empty states: no notes yet → "No notes yet. Select text and press <current save shortcut>." (the user's actual shortcut, ⌘ on Mac; D-25); no search results → "No notes match".
 - The popup follows the system light/dark theme. (The page toast is always black.)
 - **FR-23 Settings** (a ⚙ view inside the popup) contains:
   - **Google:** Connect / Disconnect / Reconnect, the connected account's email, "Open Drive folder";
   - **Notebooks:** list with rename and delete (FR-17);
-  - **Shortcuts:** the 3 current hotkeys (showing "not set" if Chrome didn't assign one) and a "Change shortcuts" link;
+  - **Shortcuts:** all 4 commands (section 6) with their current keys ("not set" if none), each with a **Change** button that opens `chrome://extensions/shortcuts` in a new tab (Chrome doesn't let an extension change its own shortcuts). The list refreshes when the popup reopens (D-25);
   - **Copy fallback:** the switch "Make the shortcut work in PDFs and Google Docs" (FR-8);
   - **Export:** one notebook or all (FR-24/FR-25), and "Last backup" (FR-26);
-  - **About:** the one-way sync line ("Changes you make in Google Docs stay in Docs; deleting here doesn't delete there"), the uninstall warning, support link (FR-46), "Copy debug info" (NFR-14), privacy policy link (FR-44) and version.
+  - **About:** the one-way sync line ("Changes you make in Google Docs stay in Docs; deleting here doesn't delete there"), the uninstall warning, support link to GitHub issues (FR-46), "Copy debug info" (NFR-14), privacy policy link (FR-44) and version.
 
 ### 4.6 Export and backup
 
 - **FR-24** Export **one notebook** or **all notebooks** as Markdown, grouped by notebook, then by source page, in time order. Each source shows page title, URL and date.
 - **FR-25** Export downloads **one zip file** into an `eazy-notes` subfolder of Chrome's download folder: `Downloads/eazy-notes/eazy-notes-<notebook or all>-YYYY-MM-DD.zip`, containing `notes.md` and `images/<note-id>.png`. The Markdown links images by relative path.
-- **FR-26** When Google is **not** connected, the popup shows **"Last backup: N days ago"** (or "Never") with **Export now**, highlighted after 7 days. Hidden while Docs sync is connected.
+- **FR-26** When Google is **not** connected, the popup shows **"Last backup: N days ago"** (or "Never") with **Export now**, highlighted after 7 days. Hidden while Docs sync is connected. Only an **all notebooks** export counts as a backup; exporting one notebook doesn't reset it (D-27).
 
 ### 4.7 Local storage
 
@@ -181,10 +182,17 @@ Similar tools: Google Keep extension, Notion Web Clipper, Readwise/Glasp-style h
     4. **delete** the Drive file (this also removes the link).
     The whole sequence takes a few seconds. The original stays in the extension.
   - Images are inserted at a width that fits the page; very large screenshots are scaled down in the Doc only.
-- **FR-32** Save locally first, sync after. Every change to Docs (new note, move, notebook rename) goes through one ordered queue. If offline or Google fails, changes wait in the queue and retry (about 30 s, 2 min, 10 min, then every 30 min) and after browser restarts. Notes reach each Doc **in the order they were saved** (a moved note goes to the end, FR-16). A save is never lost because of sync.
+- **FR-32** Save locally first, sync after. Every change to Docs (new note, move, notebook rename) goes through one ordered queue. If offline or Google fails, changes wait in the queue and retry (about 30 s, 2 min, 10 min, then every 30 min), after browser restarts, and as soon as the internet connection comes back.
+  - **Retry limit (D-22):** a change that keeps failing becomes ⚠ after **8 tries or 24 hours** of failing. Time spent offline never counts toward either limit, so notes saved on a long trip all stay ⏳ until the connection returns. Notes reach each Doc **in the order they were saved** (a moved note goes to the end, FR-16). A save is never lost because of sync.
   - A change that fails for a reason that won't fix itself by retrying (for example Google rejects one image) is marked ⚠ and **doesn't block** the notes after it. Pressing **Retry** adds it to the end of the Doc.
 - **FR-33** Each note shows ✓ synced, ⏳ waiting, or ⚠ failed with **Retry**. If Google access stops working (revoked, expired, wrong account), the popup shows **"Reconnect Google"** and syncing pauses until then; nothing is dropped.
+  - **Drive full (D-23):** syncing pauses for all notes; the header shows "Google Drive is full. Free space, then retry" with **Retry now**, rechecked every 30 min. Notes stay queued.
   - Clear messages for: Drive full, Doc too big, no internet.
+- **FR-33a Sync alerts (D-24).** When a note becomes ⚠ (retry limit reached, or a failure that retrying can't fix) and when syncing pauses because Drive is full, the user is told in three ways:
+  1. **Chrome system notification**, right away, in the format **`eazy-notes: <message>`** (title "eazy-notes", body the message): "N notes didn't sync. Open eazy-notes to retry." / "Google Drive is full. Notes are waiting to sync." One notification per problem; a newer one replaces the older one of the same kind. Never contains note content.
+  2. **"!" badge** on the toolbar icon until the popup is opened.
+  3. **Black toast at the next save** (the page toast can only appear right after a hotkey or right-click, NFR-3): the save toast gets a second line with the same message. Shown once per problem.
+  - Not shown for retries still in progress; only when a note becomes ⚠ or Drive-full pause starts.
 - **FR-34** **"Disconnect"** stops syncing and signs out. Local notes and Docs stay. Notes saved while disconnected sync automatically on the next connect.
 - **FR-35** If a notebook's Doc or the folder was deleted in Drive, the next sync creates a new one and tells the user once.
 - **FR-36** When a Doc reaches about 80% of Google's size limit, the popup warns: "React Doc is almost full. Create a new notebook (e.g. React 2) soon."
@@ -226,7 +234,7 @@ If a key is already taken by another extension, Chrome leaves it unset. The popu
 
 | ID | Requirement |
 |---|---|
-| **NFR-1** | A local save (text or image) shows its toast in **< 200 ms**. Sync is in the background. |
+| **NFR-1** | A local save (text or image) shows its toast in **< 200 ms**; a copy-fallback save (FR-8) in **< 300 ms** (D-28). Sync is in the background. |
 | **NFR-2** | Everything except Google sync works **offline**. |
 | **NFR-3** | **Minimal permissions**, exactly the list in section 8. No access to any website until you press a hotkey or right-click there. |
 | **NFR-4** | **Privacy:** note content leaves the browser only to Google Drive/Docs when connected (and to the AI provider in v1.1 if turned on). No analytics, no telemetry, no other servers. The clipboard is read only when the shortcut uses the copy fallback (FR-8), and password fields are never read (FR-7). |
@@ -238,6 +246,7 @@ If a key is already taken by another extension, Chrome leaves it unset. The popu
 | **NFR-10** | **No remote code.** No CDN libraries; everything ships in the package. |
 | **NFR-11** | **Google limits:** writes are serialised per Doc and stay under Docs API quotas (~60 writes/min). |
 | **NFR-12** | **No leftovers:** a screenshot in `eazy-notes/screenshots` is never left behind with its link on. The extension keeps a list of uploaded-but-not-yet-deleted files and deletes them on the next start if it stopped mid-way. |
+| **NFR-15** | **Incognito:** Chrome's default. Off unless the user allows eazy-notes in incognito; then it works and syncs like a normal window (D-31). |
 
 ---
 
@@ -252,6 +261,7 @@ If a key is already taken by another extension, Chrome leaves it unset. The popu
 | `downloads` | Zip export to `Downloads/eazy-notes/` | Yes: "Manage your downloads" |
 | `identity` + `oauth2` (`drive.file`) | Google sign-in, Drive/Docs access to its own files only | No (Google shows its own consent screen) |
 | `alarms` | Retry sync after the background worker has slept | No |
+| `notifications` | Sync alerts (FR-33a): "eazy-notes: <message>" | Yes: "Display notifications" |
 | `clipboardWrite`, `offscreen` | Copy fallback (FR-8): make the page copy its selection and put your clipboard back | No |
 | `clipboardRead` (**optional**, asked at first use) | Copy fallback (FR-8): read the copied text | Only when you allow it: "Read data you copy and paste" |
 
@@ -285,7 +295,7 @@ No host permissions. Calls to Google's APIs should work without one (prototype c
 - **P-17 🟢 Chrome-only sign-in, using the Google account Chrome is signed into.** Users not signed into Chrome are asked to sign in. Using a different Google account than Chrome's isn't supported in MVP.
 - **P-18 🟠 Google Cloud setup.** Needs a Cloud project, Docs + Drive APIs, a consent screen and a Chrome-extension OAuth client tied to the extension ID. The extension ID must be pinned (`key` in the manifest) or the client stops matching during development. See section 11.
 - **P-19 🟢 Tokens expire hourly.** On 401: drop cached token, retry once, then show "Reconnect Google".
-- **P-20 🟠 Drive full / quota errors.** Shown as ⚠ with a clear message; notes stay queued.
+- **P-20 🟠 Drive full / quota errors.** Global pause with a clear message and a sync alert (FR-33, FR-33a); notes stay queued.
 
 ### Storage and export
 - **P-21 ✅ solved** by zip export (one download, no per-file "Save as" prompts). Needs a small zip writer (no compression, ~100 lines) or a small bundled library.
@@ -323,6 +333,16 @@ No host permissions. Calls to Google's APIs should work without one (prototype c
 | D-19 | Shortcut everywhere: **copy fallback with an optional clipboard permission**, asked at first need, not at install | The shortcut must work everywhere with the least cost to the user. No install warning; only users who need it see one prompt. |
 | D-20 | PDFs: **`Ctrl+C` then shortcut, or right-click**. No automatic copy in PDFs. | Automatic copy would need the "debugger" permission (install warning + yellow "debugging this browser" bar each time) or a bundled PDF viewer (large). Both rejected. |
 | D-21 | Notebook switcher: **top-right dialog = extension popup in a compact switcher view** | Using Chrome's own popup instead of drawing in the page makes it work on every page (PDFs, chrome://), with no clash with page styles. |
+| D-22 | Sync retry limit: **8 tries or 24 h**, offline time never counts; retry resumes when the connection returns | One stuck note can't hold up every note behind it. |
+| D-23 | Drive full: **global pause + Retry now**, not ⚠ per note | Every note would fail anyway; one message beats many. |
+| D-24 | Sync alerts: **Chrome system notification "eazy-notes: <message>" + "!" badge + black toast at the next save** | The page toast can't appear at an arbitrary moment without access to all sites (NFR-3); the notification reaches the user right away. Costs one install warning ("Display notifications"). |
+| D-25 | Shortcuts: **show the user's actual keys everywhere**; Settings lists all 4 with a Change button to Chrome's shortcuts page | Fixed text is wrong on Mac and after changes; Chrome doesn't let extensions set their own shortcuts. |
+| D-26 | **No limit** on notebooks or notes | Nothing needs one; FR-36 covers the Doc ceiling. |
+| D-27 | "Last backup" reset **only by an all-notebooks export** | Exporting one small notebook shouldn't silence the reminder. |
+| D-28 | Toast time: **< 200 ms normal, < 300 ms copy fallback** | The fallback copies and reads the clipboard. |
+| D-29 | Support: **GitHub issues** | Public, no personal inbox exposed, debug info pastes straight in. |
+| D-30 | Prototype fallbacks (section 14): **accepted in advance** | Unblocks building; docs updated after the prototype. |
+| D-31 | Incognito: **Chrome's default** (off unless the user allows it; then saves are kept and synced normally). Privacy policy says so | No extra work; a user who allows it wants their saves kept. |
 
 ---
 
@@ -330,11 +350,11 @@ No host permissions. Calls to Google's APIs should work without one (prototype c
 
 ### 11.1 Release requirements
 
-- **FR-44 Privacy policy page**, hosted on a website you control (a free GitHub Pages site is enough). It must say: what's stored (notes, images, locally), what goes to Google (note content, only when connected), that nothing goes anywhere else, how to delete data (uninstall + delete the Docs), and the **Google API "Limited Use"** statement (data from Google APIs is only used to provide the feature, never sold or used for ads).
+- **FR-44 Privacy policy page**, hosted on a website you control (a free GitHub Pages site is enough). It must say: what's stored (notes, images, locally), what goes to Google (note content, only when connected), that nothing goes anywhere else, how to delete data (uninstall + delete the Docs), that incognito saves (when allowed) are kept and synced like any other, and the **Google API "Limited Use"** statement (data from Google APIs is only used to provide the feature, never sold or used for ads).
 - **FR-45 Store listing:** name, short and long description, icon (128 px), at least 1 screenshot (1280×800), a short reason for every permission, and the Web Store's data-use form ticked to match the privacy policy.
-- **FR-46 Support contact:** an email or GitHub issues link in the listing and in the popup's settings.
+- **FR-46 Support contact:** a **GitHub issues** link in the listing and in the popup's settings (D-29).
 - **NFR-13 Safe updates:** when a new version changes how notes are stored, it converts old data on update without losing anything. Tested by updating from the previous version with real data before every release.
-- **NFR-14 Error reporting without telemetry:** since there's no analytics, the popup has **"Copy debug info"** (version, Chrome version, last sync errors, never note content) for users to paste into a support email or issue.
+- **NFR-14 Error reporting without telemetry:** since there's no analytics, the popup has **"Copy debug info"** (version, Chrome version, last sync errors, never note content) for users to paste into a GitHub issue.
 
 ### 11.2 One-time setup
 
@@ -349,7 +369,7 @@ No host permissions. Calls to Google's APIs should work without one (prototype c
 
 ### 11.3 Release risks
 
-- **P-26 🟠 Store review time and rejections.** First reviews take from a day to a few weeks. Most rejections are for permissions without a clear reason or a privacy policy that doesn't match what the extension does. FR-44/47 cover both.
+- **P-26 🟠 Store review time and rejections.** First reviews take from a day to a few weeks. Most rejections are for permissions without a clear reason or a privacy policy that doesn't match what the extension does. FR-44/45 cover both.
 - **P-27 🟠 "Unverified app" warning** on Google sign-in until brand verification passes. Plan: publish to the store only after Google verification is done.
 - **P-28 🟢 Other people's sites will break things.** With many users, selection reading, screenshots and the toast meet sites we never tested. Mitigated by NFR-8, FR-8 messages and NFR-14 debug info.
 
@@ -374,7 +394,7 @@ Storage layout (notes, images, queue), message flow (page ↔ background worker 
 
 ## 14. What the first prototype must confirm
 
-These are believed to work but haven't been tested. Each has a fallback if it fails.
+These are believed to work but haven't been tested. Each has a fallback if it fails. All fallbacks below are accepted in advance (D-30); the PRD and this file are updated after the prototype.
 
 | # | Assumption | If it fails |
 |---|---|---|
