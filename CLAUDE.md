@@ -36,10 +36,11 @@ Before writing code or committing, read and follow every file in `docs/internal/
 - `CLAUDE.md`, `docs/AI/*` (except `docs/AI/PROGRESS.md`, which only the lead edits), `docs/design/`, `docs/internal/`.
 
 ## Team
-The build runs as one **lead** agent and up to 5 **teammates** at a time.
-- **Lead:** picks tasks, assigns them, merges finished work into `main`, owns `docs/AI/PROGRESS.md` (the only agent that edits it), handles human-in-the-loop tasks and is the only agent that asks the user questions.
-- **Teammate:** does one assigned task on its own branch in its own git worktree, then reports to the lead. Never edits `docs/AI/PROGRESS.md` and never commits to `main`.
-- The lead assigns any task whose **Depends on** list is done, within the current milestone (M2 spikes run alongside M3–M6). At the end of each milestone the lead stops for the user's review before starting the next.
+The build runs as an agent team: one **lead** and at most 10 **teammates** at a time (prefer 3–5). Agent definitions live in `.claude/agents/`; start the lead with `claude --agent team-lead`.
+- **Lead:** picks tasks, assigns them, gets each one reviewed, runs the checks, commits, owns `docs/AI/PROGRESS.md`, handles human-in-the-loop tasks and is the only agent that asks the user questions. Writes no feature code. The only agent that commits or edits `PROGRESS.md`.
+- **Teammates:** `backend-dev`, `frontend-dev`, `fullstack-dev`, `platform-dev`, `release-dev`, `test-writer`, and a read-only `reviewer`. Each does one assigned task in the shared working folder, editing only that task's "Files owned", then reports to the lead. Teammates never commit and never switch branches.
+- Spikes run in a separate worktree the lead creates on a `spike/*` branch, with nothing committed.
+- The lead assigns any task whose **Depends on** list is done, within the current milestone (M2 spikes run alongside M3–M6), and never two running tasks that share a file. At the end of each milestone the lead stops for the user's review before starting the next.
 
 ## Working rules
 - Each agent works on one `IMPLEMENTATION-PLAN.md` task at a time and stops when it is done.
@@ -49,14 +50,14 @@ The build runs as one **lead** agent and up to 5 **teammates** at a time.
 - Spike results: a fallback listed in Architecture §18 is pre-approved; the lead records it under "Spike results". An R-5 failure or any fallback not in §18 is a blocker for the user.
 
 ## Committing
-- Commit only green code: every required command passes at every commit.
-- A teammate commits its task on its own branch (1–3 commits per task). The lead reruns the required commands, then merges into `main`.
+- Only the lead commits. Commit only green code: every required command passes at every commit.
+- One task = 1–3 commits, staging only that task's "Files owned".
 - The lead commits `PROGRESS.md` in batches: at the end of each milestone, or when a blocker or decision needs to be on record.
 - Every commit follows the rules in `docs/internal/`.
 
 ## Finishing a task
-1. Teammate: run every required command; all pass.
-2. Teammate: check the result against the task's "done when" criteria and every file in `docs/internal/`.
-3. Teammate: commit on the task branch and report to the lead.
-4. Lead: rerun the required commands on the branch, merge into `main`.
-5. Lead: in `docs/AI/PROGRESS.md`, mark the task `[x]` with its hash on `main`, and update Active work and Next up.
+1. Teammate: run every required command; all pass. Report to the lead: what changed, files touched, check results, anything unclear.
+2. Lead: have the reviewer check the task against its "done when" criteria, PRD.md, ARCHITECTURE.md and every file in `docs/internal/`; have fixes made if needed.
+3. Lead: rerun every required command; all pass.
+4. Lead: commit.
+5. Lead: in `docs/AI/PROGRESS.md`, mark the task `[x]` with its commit hash, and update Active work and Next up.

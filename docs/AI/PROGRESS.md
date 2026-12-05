@@ -1,6 +1,6 @@
 # Progress — eazy-notes
 
-Live status log. Read this first. Only the lead edits this file; teammates report to the lead and never write here (see `CLAUDE.md` § Team). The lead updates it after every merged task, blocker and decision, and commits it in batches: at the end of each milestone, or when a blocker or decision needs to be on record. Requirements and design stay in [PRD.md](PRD.md) and [ARCHITECTURE.md](ARCHITECTURE.md); refer to them by ID here.
+Live status log. Read this first. Only the lead edits this file; teammates report to the lead and never write here (see `CLAUDE.md` § Team). The lead updates it after every committed task, blocker and decision, and commits it in batches: at the end of each milestone, or when a blocker or decision needs to be on record. Requirements and design stay in [PRD.md](PRD.md) and [ARCHITECTURE.md](ARCHITECTURE.md); refer to them by ID here.
 
 ## Current status
 - Milestone: 1 — Runnable skeleton
@@ -69,7 +69,7 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 - [ ] T-9.3 — Privacy policy site
 - [ ] T-9.4 — Store package and listing (human-in-the-loop)
 
-Legend: `[ ]` to do · `[~]` in progress (see Active work) · `[!]` blocked, see Blockers · `[x]` merged to `main` with every required command passing (commit: <short hash on main>)
+Legend: `[ ]` to do · `[~]` in progress (see Active work) · `[!]` blocked, see Blockers · `[x]` reviewed and committed to `main` by the lead, with every required command passing (commit: <short hash>)
 
 ## Spike results
 Required by IMPLEMENTATION-PLAN M2 (Architecture §18). A fallback listed in §18 is pre-approved; an R-5 failure or any other fallback goes under Blockers.
