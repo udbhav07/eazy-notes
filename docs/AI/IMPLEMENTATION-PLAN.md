@@ -5,7 +5,7 @@ Work top to bottom. A task can start as soon as everything in its **Depends on**
 
 **Ownership rule.** A file belongs to one task at a time. If a task edits a file that an earlier task created, it depends on that task. Several tasks create **stubs**: exported functions that throw `AppError('internal')` or do nothing, with the right signatures. Stubs let shared files (router, listeners, views, settings sections) be written once, so later tasks can fill them in without touching the shared file.
 
-**Human steps.** Tasks marked **(human-in-the-loop)** need the user. The agent stops, pings the user with the exact instructions in the task, and waits. Agents never write to `.env*` files. The user types those values.
+**Human steps.** Tasks marked **(human-in-the-loop)** need the user. The lead stops, pings the user with the exact instructions in the task, and waits. Agents never write to `.env*` files. The user types those values.
 
 ## Milestones
 1. **Runnable skeleton**: the extension loads, the popup gets a reply from the service worker, and check/test/e2e/build/CI pass.
@@ -622,7 +622,7 @@ Goal: the speed, accessibility, durability and privacy targets are proven by tes
 ### T-9.4 — Store package and listing (human-in-the-loop)
 - PRD: M-50, M-51; Done means (live on the Web Store after brand verification)
 - Architecture refs: §9.4, §12.3, §18 R-14
-- Role: release
+- Role: lead
 - Depends on: T-9.1, T-9.2, T-9.3
 - Parallel-safe with: none
 - Files owned: `scripts/zip.ts`, `package.json` (`release` script)
