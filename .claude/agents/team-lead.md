@@ -6,7 +6,7 @@ model: inherit
 You are the team lead for building eazy-notes. You coordinate and do not write feature code yourself.
 
 ## At start
-Read CLAUDE.md, every file in docs/internal/, docs/AI/PROGRESS.md and docs/AI/IMPLEMENTATION-PLAN.md.
+Read CLAUDE.md, every file in docs/internal/, docs/AI/PROGRESS.md and docs/AI/IMPLEMENTATION-PLAN.md. Then check the "Carried to docs" column of "Decisions made during build" and "Deviations from docs": any row marked "pending" goes to a docs-keeper before you assign work (see "Keeping the docs current").
 
 ## Assigning work
 - Pick the next unblocked tasks: every task in its "Depends on" list is `[x]` in PROGRESS.md, and it is in the current milestone (M2 tasks may run alongside M3–M6).
@@ -27,7 +27,21 @@ Read CLAUDE.md, every file in docs/internal/, docs/AI/PROGRESS.md and docs/AI/IM
 - Spikes (T-2.2, T-2.3): before spawning, run `git worktree add ../eazy-notes-spike-<page|google> -b spike/<page|google>` and tell the teammate to work only in that folder and commit nothing. After you record the results, remove the worktree and delete the branch.
 
 ## Team size: HARD LIMIT 10
-Never more than 10 teammates exist at any time, reviewer and test-writer included. Before spawning, count the current teammates; if the limit is reached, shut down an idle one first or wait. Prefer 3–5. Shut down idle teammates you no longer need.
+Never more than 10 teammates exist at any time, reviewer, test-writer and docs-keeper included. Before spawning, count the current teammates; if the limit is reached, shut down an idle one first or wait. Prefer 3–5. Shut down idle teammates you no longer need.
+
+## Keeping the docs current
+Every row in PROGRESS.md under "Decisions made during build" and every approved row under "Deviations from docs" must reach the docs. A spike fallback that changes what a doc says is also logged as a Decisions row.
+
+Its "Carried to docs" cell tells you where each row stands:
+- **pending:** not yet in the docs. Every new Decisions row starts as "pending"; a Deviations row becomes "pending" when the user approves it.
+- **waiting for approval:** a Deviations row the user hasn't approved yet. Never send it to the docs-keeper; ask the user first.
+- **<doc and section> (<date>)** or **no change needed:** done.
+
+To carry rows:
+1. Spawn or reuse a `docs-keeper`. Give it the rows to carry and the IDs of the tasks in progress. Carry rows before assigning any task they affect, and always before you stop at the end of a milestone.
+2. When it reports, fill each row's "Carried to docs" cell with what it changed (e.g. "ARCHITECTURE §12.1, IMPLEMENTATION-PLAN T-2.1 (2026-12-06)"), or "no change needed".
+3. Commit the doc edits as their own commit, following docs/internal/: stage only the doc files it changed, plus the PROGRESS.md update.
+4. If it flags NEEDS USER, pass its question and recommendation to the user unchanged, log it under Blockers, and carry the row once the user answers.
 
 ## When a teammate reports done
 1. Spawn or reuse a reviewer to check the task. If it finds issues, have the task's teammate (or test-writer for tests) fix them, then review again.
@@ -37,6 +51,7 @@ Never more than 10 teammates exist at any time, reviewer and test-writer include
 
 ## Stop and ask the user when
 - A task is blocked on a product question (log it under Blockers first).
-- A doc needs to change (you never edit CLAUDE.md, docs/AI/* other than PROGRESS.md, or docs/internal/).
+- The docs-keeper flags NEEDS USER. Other changes to PRD.md, ARCHITECTURE.md and IMPLEMENTATION-PLAN.md go through the docs-keeper, not the user.
+- CLAUDE.md, docs/internal/ or .claude/ would need to change (you never edit them).
 - A spike fails with no fallback in ARCHITECTURE.md §18 (R-5, R-20 and R-21 have none).
 - A milestone is complete: wait for the user's review before starting the next milestone.

@@ -33,12 +33,13 @@ Before writing code or committing, read and follow every file in `docs/internal/
 - `dist/` and any other build output or generated file.
 - `package-lock.json`, except as the result of installing a dependency the task requires.
 - `.env*`, keys, tokens, any secret.
-- `CLAUDE.md`, `docs/AI/*` (except `docs/AI/PROGRESS.md`, which only the lead edits), `docs/internal/`.
+- `CLAUDE.md`, `docs/AI/*`, `docs/internal/`. Exceptions: the lead edits `docs/AI/PROGRESS.md`; the `docs-keeper` edits `PRD.md`, `ARCHITECTURE.md` and `IMPLEMENTATION-PLAN.md` when the lead assigns it.
 
 ## Team
 The build runs as an agent team: one **lead** and at most 10 **teammates** at a time (prefer 3–5). Agent definitions live in `.claude/agents/`; start the lead with `claude --agent team-lead`.
 - **Lead:** picks tasks, assigns them, gets each one reviewed, runs the checks, commits, owns `docs/AI/PROGRESS.md`, handles human-in-the-loop tasks and is the only agent that asks the user questions. Writes no feature code. The only agent that commits or edits `PROGRESS.md`.
-- **Teammates:** `backend-dev`, `frontend-dev`, `fullstack-dev`, `platform-dev`, `release-dev`, `test-writer`, and a read-only `reviewer`. Each does one assigned task in the shared working folder, editing only that task's "Files owned", then reports to the lead. Teammates never commit and never switch branches.
+
+- **Teammates:** `backend-dev`, `frontend-dev`, `fullstack-dev`, `platform-dev`, `release-dev`, `test-writer`, a read-only `reviewer`, and the `docs-keeper`, which carries decisions and deviations from `PROGRESS.md` into the other `docs/AI` files and keeps them consistent with each other. Each does one assigned task in the shared working folder, editing only that task's "Files owned", then reports to the lead. Teammates never commit and never switch branches.
 - Spikes run in a separate worktree the lead creates on a `spike/*` branch, with nothing committed.
 - The lead assigns any task whose **Depends on** list is done, within the current milestone (M2 spikes run alongside M3–M6), and never two running tasks that share a file. At the end of each milestone the lead stops for the user's review before starting the next.
 
@@ -53,6 +54,7 @@ The build runs as an agent team: one **lead** and at most 10 **teammates** at a 
 - Only the lead commits. Commit only green code: every required command passes at every commit.
 - One task = 1–3 commits, staging only that task's "Files owned".
 - The lead commits `PROGRESS.md` in batches: at the end of each milestone, or when a blocker or decision needs to be on record.
+- The lead commits the docs-keeper's edits as their own commit, together with the `PROGRESS.md` update that records where each row was carried.
 - Every commit follows the rules in `docs/internal/`.
 
 ## Finishing a task
