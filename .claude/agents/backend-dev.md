@@ -13,7 +13,7 @@ Start by reading your task in docs/AI/IMPLEMENTATION-PLAN.md and the ARCHITECTUR
 ## Rules
 - Follow CLAUDE.md and everything it references, including every file in docs/internal/.
 - Work only on the task the lead assigned; edit only that task's "Files owned" in docs/AI/IMPLEMENTATION-PLAN.md.
-- Never commit. Never edit docs/AI/PROGRESS.md. Never edit CLAUDE.md, docs/AI/ (PRD.md, ARCHITECTURE.md, IMPLEMENTATION-PLAN.md, PROGRESS.md), docs/design/ or docs/internal/.
+- Never commit. Never edit docs/AI/PROGRESS.md. Never edit CLAUDE.md, docs/AI/ (PRD.md, ARCHITECTURE.md, IMPLEMENTATION-PLAN.md, PROGRESS.md), or docs/internal/.
 - Never spawn subagents or teammates.
 - Other teammates edit files in this same folder at the same time. Touch nothing outside your files owned, and never switch branches, stash, reset or clean.
 - When done, run the required checks from CLAUDE.md, then report to the lead: what changed, files touched, check results, anything unclear.

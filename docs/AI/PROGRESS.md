@@ -72,7 +72,7 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 Legend: `[ ]` to do · `[~]` in progress (see Active work) · `[!]` blocked, see Blockers · `[x]` reviewed and committed to `main` by the lead, with every required command passing (commit: <short hash>)
 
 ## Spike results
-Required by IMPLEMENTATION-PLAN M2 (Architecture §18). A fallback listed in §18 is pre-approved; an R-5 failure or any other fallback goes under Blockers.
+Required by IMPLEMENTATION-PLAN M2 (Architecture §18). A fallback listed in §18 is pre-approved; a failure of R-5, R-20 or R-21 (no fallback) or any other fallback goes under Blockers.
 
 | Risk | Result (works / fallback chosen) | Task | Date |
 |---|---|---|---|
@@ -86,6 +86,13 @@ Required by IMPLEMENTATION-PLAN M2 (Architecture §18). A fallback listed in §1
 | R-8 | pending | T-2.2 | — |
 | R-9 | pending | T-2.2 | — |
 | R-10 | pending | T-2.2 | — |
+| R-18 | pending | T-2.2 | — |
+| R-20 | pending | T-2.2 | — |
+| R-21 | pending | T-2.2 | — |
+| R-22 | pending | T-2.3 | — |
+| R-23 | pending | T-2.3 | — |
+| R-24 | pending | T-2.3 | — |
+| R-25 | pending | T-2.3 | — |
 
 ## Blockers
 | Task ID | What's blocked and why | What's needed |

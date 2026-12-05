@@ -37,6 +37,6 @@ Never more than 10 teammates exist at any time, reviewer and test-writer include
 
 ## Stop and ask the user when
 - A task is blocked on a product question (log it under Blockers first).
-- A doc needs to change (you never edit CLAUDE.md, docs/AI/* other than PROGRESS.md, docs/design/ or docs/internal/).
-- A spike fails with no fallback in ARCHITECTURE.md §18 (R-5 has none).
+- A doc needs to change (you never edit CLAUDE.md, docs/AI/* other than PROGRESS.md, or docs/internal/).
+- A spike fails with no fallback in ARCHITECTURE.md §18 (R-5, R-20 and R-21 have none).
 - A milestone is complete: wait for the user's review before starting the next milestone.

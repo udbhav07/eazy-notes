@@ -33,7 +33,7 @@ Before writing code or committing, read and follow every file in `docs/internal/
 - `dist/` and any other build output or generated file.
 - `package-lock.json`, except as the result of installing a dependency the task requires.
 - `.env*`, keys, tokens, any secret.
-- `CLAUDE.md`, `docs/AI/*` (except `docs/AI/PROGRESS.md`, which only the lead edits), `docs/design/`, `docs/internal/`.
+- `CLAUDE.md`, `docs/AI/*` (except `docs/AI/PROGRESS.md`, which only the lead edits), `docs/internal/`.
 
 ## Team
 The build runs as an agent team: one **lead** and at most 10 **teammates** at a time (prefer 3–5). Agent definitions live in `.claude/agents/`; start the lead with `claude --agent team-lead`.
@@ -47,7 +47,7 @@ The build runs as an agent team: one **lead** and at most 10 **teammates** at a 
 - Stay inside the current task: no extra features, dependencies or files.
 - Product behaviour comes from `docs/AI/PRD.md`, never from guesswork.
 - If a requirement is ambiguous or a doc and the code disagree: a teammate stops that task and reports to the lead. The lead logs it under Blockers in `PROGRESS.md`, answers it if the docs already settle it, and otherwise asks the user, who decides.
-- Spike results: a fallback listed in Architecture §18 is pre-approved; the lead records it under "Spike results". An R-5 failure or any fallback not in §18 is a blocker for the user.
+- Spike results: a fallback listed in Architecture §18 is pre-approved; the lead records it under "Spike results". A failure of R-5, R-20 or R-21 (they have no fallback) or any fallback not in §18 is a blocker for the user.
 
 ## Committing
 - Only the lead commits. Commit only green code: every required command passes at every commit.

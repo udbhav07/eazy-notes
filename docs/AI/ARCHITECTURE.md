@@ -1,6 +1,6 @@
 # Architecture — eazy-notes
 
-How eazy-notes is built and why. Product behaviour lives in [PRD.md](PRD.md) and is referenced by ID (M-nn). Source IDs in brackets (FR-n, NFR-n, P-n, D-n) point to the rough design inputs in [docs/design/](../design/), which this document replaces as the technical reference.
+How eazy-notes is built and why. Product behaviour lives in [PRD.md](PRD.md) and is referenced by ID (M-nn). Source IDs in brackets (FR-n, NFR-n, P-n, D-n) are labels from the original requirements, kept for traceability; everything they stood for is in PRD.md and this document.
 
 ---
 
@@ -58,18 +58,18 @@ The PRD requirements and constraints that shape the design. Everything in later 
 | "Order: notes reach each Doc in the order they were saved" (FR-32) | One global FIFO queue keyed by an auto-increment `seq`; only the head runs. |
 | "Giving up on a note" (8 tries / 24 h, offline doesn't count) (D-22) | Per-op `attempts`, `kills`, `firstTriedAt`; an error classifier that distinguishes offline from other failures. Retries scheduled with `chrome.alarms` so they survive SW death and browser restarts. |
 | M-19 move, M-41 retry without duplicates (P-13, P-14) | The note's text in the Doc must be findable later even after the user edits the Doc: **named ranges** (`en_<noteId>_<seq>`) written in the same `batchUpdate` as the text. |
-| M-39, M-40 (content only, plain text, images in order) | A pure function computes the exact `batchUpdate` requests from the Doc's current end state. Images need a temporarily public Drive URL (P-9). |
+| M-39, M-40 (content only, plain text, images in order) | A pure function computes the exact `batchUpdate` requests from the Doc's current end state. Images need a temporarily public Drive URL, because Docs can only fetch an image it can open without signing in (P-9). |
 | "A screenshot … is always deleted afterwards, including after a crash" (NFR-12) | Pre-generated Drive file IDs recorded in `pendingDriveFiles` *before* upload; cleanup runs at the start of every sync run and before disconnect. |
-| M-36 (only files the add-on creates) | OAuth scope `drive.file` only. Consequence: the add-on can't see Docs the user creates by hand (P-16); discovery uses `appProperties` and names. |
+| M-36 (only files the add-on creates) | OAuth scope `drive.file` only. Consequence: the add-on can't see Docs the user creates by hand (P-16), so a hand-made Doc with a notebook's name is ignored and a second Doc with that name can appear; discovery uses `appProperties` and names. |
 | M-43, "Different Google account in Chrome" (P-17) | Store the connected account's `permissionId`; compare on startup, on sign-in change and once per sync run; mismatch = global pause. |
 | Speed: toast < 0.2 s (< 0.3 s fallback); popup < 0.3 s with 5,000 text notes + 500 images (NFR-1, NFR-6, D-28) | SW bundle kept small (≤ 150 KB, no Turndown, no zip code) to keep cold-start fast. Image bytes stored apart from note rows; the popup reads rows + thumbnails only and renders 100 rows at a time. |
 | M-06 / M-07 / M-08 copy fallback, "clipboard read only when the user presses the shortcut" | An offscreen document does all clipboard I/O (a SW has no DOM). `clipboardRead` is an *optional* permission requested from a click in the popup. |
 | M-12 exact crop at any scaling/zoom | `captureVisibleTab` + crop computed from `bitmap.width / innerWidth`, done in the SW with `OffscreenCanvas`. |
-| M-18 quick switcher works on every page, including `chrome://` and PDFs (D-21) | The switcher is the extension popup in a compact view, opened with `chrome.action.openPopup()`, not UI drawn inside the page. |
+| M-18 quick switcher works on every page, including `chrome://` and PDFs (D-21) | The switcher is the extension popup in a compact view, opened with `chrome.action.openPopup()`, not UI drawn inside the page (an in-page switcher only as the R-2 fallback on scriptable pages, `page/switcher.ts`). |
 | M-34 export as one zip | Zip built in the offscreen document (needs `URL.createObjectURL`), downloaded with `chrome.downloads`. |
 | M-53 sync alerts | `chrome.notifications` + action badge + `pendingAlerts` read by the next save toast. |
 | "Uninstalling deletes local notes", "Updates convert old data" (NFR-13) | Versioned IndexedDB schema with forward migrations, and a `settingsVersion` for `chrome.storage.local`, tested against fixtures from the previous version. |
-| "Doesn't break pages" (NFR-8), strict-CSP pages | Toast and screenshot layer in a closed Shadow DOM, built with `createElement`/`textContent`, styles via `adoptedStyleSheets`, removed completely on close. |
+| "Doesn't break pages" (NFR-8), strict-CSP and Trusted-Types pages | Toast and screenshot layer in a closed Shadow DOM, built with `createElement`/`textContent`, styles via `adoptedStyleSheets`, removed completely on close. |
 | "No remote code" (NFR-10, Web Store policy) | Every dependency bundled at build time. No CDN, no `eval`, no remote config. |
 | Accessibility (NFR-7) | Plain semantic HTML in the popup, ARIA combobox pattern for the notebook picker, `role=status` toast. |
 | An AI coding agent builds it | Popular, well-documented tools; strict TypeScript; pure functions for every tricky rule so they can be table-tested; a Google fake so sync is testable offline. |
@@ -93,7 +93,7 @@ Pin every package to an exact version in `package.json` (no `^`/`~`); commit `pa
 | Format | Prettier | latest | Consistent diffs for an agent-written codebase. |
 | Local database | IndexedDB via **`idb`** (promise wrapper) | 8.x | Unlimited size, Blobs, multi-store atomic transactions (note + queue op in one), indexes. `idb` is ~1 KB and removes callback/transaction-lifetime bugs. |
 | Small key-value state | `chrome.storage.local` / `chrome.storage.session` | — | Settings and Google state readable from any context; `session` is cleared on browser restart, right for short-lived intents. |
-| HTML → Markdown | **Turndown** + **turndown-plugin-gfm** | latest | Keeps code, lists, headings, links, bold/italic (M-03). Bundled into the page script only. |
+| HTML → Markdown | **Turndown** + **turndown-plugin-gfm** | latest | Keeps code, lists, headings, links, bold/italic (M-03). ~30 KB; bundled into the page script only. |
 | Zip | **fflate** (`zipSync`, level 0 = store only) | latest | Small, widely used, correct CRC32/headers; bundled into the offscreen script only (M-34). |
 | IDs | ULID, in-house `shared/ulid.ts` (~20 lines, `crypto.getRandomValues`) | — | Time-sortable, unique across tabs; not worth a dependency. |
 | Hashing | Web Crypto `crypto.subtle.digest('SHA-256')` | — | `contentHash` and `lastFallbackHash`; built in. |
@@ -107,9 +107,9 @@ Pin every package to an exact version in `package.json` (no `^`/`~`); commit `pa
 | Node | Current Active LTS, pinned in `.nvmrc` | — | Build/test toolchain only; nothing runs on Node in production. |
 | CI | GitHub Actions: `npm ci` → `check` → `test` → `e2e` → `build` | — | The repo and support channel (M-51) are on GitHub already. |
 | Hosting (extension) | Chrome Web Store, manual upload of `dist/store.zip` | — | The only distribution channel in scope (M-50). |
-| Hosting (privacy policy) | GitHub Pages from `site/` in this repo | — | Free, verifiable in Search Console (M-49). |
+| Hosting (privacy policy) | GitHub Pages from `site/` in this repo | — | Free, verifiable in Search Console (M-49). URL like `<you>.github.io/eazy-notes`. |
 | File storage | Local: IndexedDB Blobs. Remote: the user's Drive (temporary screenshot copies only) | — | No storage service of our own (NFR-4). |
-| Email | None | — | No accounts and no server; GitHub issues is the support channel (D-29). |
+| Email | None | — | No accounts and no server; GitHub issues is the support channel (D-29): public, exposes no personal inbox, and pasted debug info (M-52) goes straight in. |
 
 **Bundle budgets** (checked by `scripts/build.ts`, build fails if exceeded): `sw.js` ≤ 150 KB, `popup.js` ≤ 100 KB, `page/capture.js` ≤ 60 KB. Rationale: SW cold start is inside the 200 ms save budget.
 
@@ -123,8 +123,7 @@ Pin every package to an exact version in `package.json` (no `^`/`~`); commit `pa
 eazy-notes/
 ├── CLAUDE.md                    agent house rules (auto-loaded from the root)
 ├── docs/
-│   ├── AI/                      build docs: PRD.md (product source of truth), Architecture, implementation plan, progress; CLAUDE.md here points to the root one
-│   └── design/                  rough inputs (REQUIREMENTS, DESIGN); historical, not edited
+│   └── AI/                      build docs: PRD.md (product source of truth), Architecture, implementation plan, progress; CLAUDE.md here points to the root one
 ├── src/
 │   ├── manifest.base.json       everything shared by both manifests
 │   ├── manifest.dev.json        overlay: adds "key" (pins the extension ID for the OAuth client)
@@ -157,7 +156,8 @@ eazy-notes/
 │   ├── page/                    injected into web pages; must be tiny and self-contained
 │   │   ├── probe.ts             selection/focus/password facts for one frame
 │   │   ├── capture.ts           selection → {plain, markdown} (Turndown); copy() for fallback A
-│   │   └── ui.ts                toast + screenshot layer (Shadow DOM)
+│   │   ├── ui.ts                toast + screenshot layer (Shadow DOM)
+│   │   └── switcher.ts          in-page quick switcher, R-2 fallback only (Shadow DOM)
 │   ├── offscreen/
 │   │   ├── offscreen.html
 │   │   ├── main.ts              message router + 60 s idle self-close
@@ -167,9 +167,9 @@ eazy-notes/
 │   │   ├── popup.html
 │   │   ├── main.ts              reads popupIntent, picks the view, wires BroadcastChannel
 │   │   ├── views/               list.ts settings.ts grant.ts confirm.ts
-│   │   └── components/          notebookPicker.ts header.ts noteRow.ts statusSlot.ts
+│   │   └── components/          notebookPicker.ts ({current?, mode, onPick, onCreate}) header.ts noteRow.ts statusSlot.ts
 │   ├── welcome/                 welcome.html welcome.ts (reuses popup/components)
-│   ├── viewer/                  viewer.html viewer.ts (reads the image Blob itself)
+│   ├── viewer/                  viewer.html?note=<id>, viewer.ts (reads the image Blob itself)
 │   └── shared/                  code usable by any context
 │       ├── db.ts                schema, migrations, typed read helpers (any context)
 │       ├── db.write.ts          write helpers (imported by sw/ only; lint-enforced)
@@ -233,7 +233,7 @@ flowchart TB
 | **Pure core** | Deterministic functions with no `chrome.*`, no I/O, no `Date.now()` (time is a parameter). | Anything with side effects. |
 | **Views / components** (popup, welcome, viewer) | Rendering from the read model, handling input, sending messages, showing reply errors. | **Any write** to IndexedDB or `chrome.storage.local` (exceptions: `listFilter` UI preference), any Google call, any business rule duplicated from services. |
 | **Read model** (`shared/db.ts` read helpers) | Typed queries: notes by notebook, counts, thumbnails, image Blob. | Write helpers are exported from a separate entry (`shared/db.write.ts`) that only `sw/` may import. |
-| **Page scripts** (`page/*`) | Reading selection/focus, building Markdown, toast and screenshot layer. Self-contained functions passed to `executeScript`. | Imports from `sw/`, `popup/`, or `shared/db*`; `innerHTML`; storing anything; touching the clipboard except `capture.copy()` in fallback A; any listener left behind after the job. |
+| **Page scripts** (`page/*`) | Reading selection/focus, building Markdown, toast, screenshot layer and the fallback quick switcher. Self-contained functions passed to `executeScript`. | Imports from `sw/`, `popup/`, or `shared/db*`; `innerHTML`; storing anything; touching the clipboard except `capture.copy()` in fallback A; any listener left behind after the job. |
 | **Offscreen** | Clipboard I/O, zip building, blob URL lifecycle. | Writes to IndexedDB (it reads notes/images for export only), Google calls, retaining clipboard contents beyond one request. |
 
 ### 4.3 Dependency rules (enforced by ESLint `no-restricted-imports`)
@@ -299,11 +299,11 @@ Indexes: `byNameKey` (unique). The notebook list is small; it's loaded whole.
 | `imageWidthCss` | number | image only | — | Crop width in CSS px; sets the inserted image size in the Doc (M-40). |
 | `sync` | `'pending' \| 'synced' \| 'failed'` | yes | `'pending'` | Drives ⏳ / ✓ / ⚠ (M-42) and the "Didn't sync" filter (M-28). |
 | `syncReason` | `SyncReason` code | no | — | Set with `'failed'`; mapped to text by `copy.ts` (M-44). |
-| `docId` | string | no | — | The Doc the note was **last written to**. Used by a later move to remove it (M-19). Cleared when its notebook is deleted (Key rules: deleting a notebook). |
-| `rangeName` | string | no | — | `en_<noteId>_<seq>` of the successful write (P-13). |
+| `docId` | string | no | — | The Doc the note was **last written to**. Used by a later move to remove it (M-19). Cleared, with `rangeName` and `contentHash`, when its notebook is deleted (Key rules: deleting a notebook), because that Doc is never touched again and a later move only appends. |
+| `rangeName` | string | no | — | `en_<noteId>_<seq>` of the successful write (P-13). Used only by a later move to find and remove the note's text. |
 | `contentHash` | string (hex SHA-256) | no | — | Hash of exactly what was written; a move removes the old text only if it still matches (Key rules: moving a note the user edited). |
 | `deletedAt` | number | no | — | Soft delete for the 5 s undo window (M-26). Rows with `deletedAt` are hidden everywhere. |
-| `deletedOp` | `QueueOp` | no | — | The queued op removed at delete time, restored on undo with its original `seq`. |
+| `deletedOp` | `QueueOp` | no | — | The queued op removed at delete time (only if it isn't `running`; a running op may still reach the Doc), restored on undo with its original `seq`. Keeps order, and nothing behind it waits on the undo window. |
 
 Indexes: `byNotebookCreated` `[notebookId, createdAt]` (active-notebook list, export per notebook), `byCreated` (`createdAt`, All notebooks list).
 
@@ -327,7 +327,7 @@ Indexes: `byNotebookCreated` `[notebookId, createdAt]` (active-notebook list, ex
 |---|---|---|---|---|
 | `seq` | number | yes | auto | Global order. **Only the lowest non-failed `seq` runs** → save order per Doc (FR-32). Undo re-inserts with the original `seq` (explicit key). |
 | `kind` | `'append' \| 'move' \| 'rename'` | yes | — | The only three changes that reach Docs (Key rules: one-way sync). |
-| `noteId` | string | append/move | — | `append` stores no target notebook: it reads `note.notebookId` when it runs, so a move of an unsynced note needs no queue rewrite (Key rules). `move` stores no source: it reads `note.docId`. |
+| `noteId` | string | append/move | — | `append` stores no target notebook: it reads `note.notebookId` when it runs, so a move of an unsynced note needs no queue rewrite (Key rules). `move` stores no source: it reads `note.docId`. A `move` is two Doc writes in the same FIFO: remove from `note.docId` (skipped if absent), then append to the current notebook's Doc. |
 | `notebookId` | string | rename | — | |
 | `status` | `'ready' \| 'running' \| 'waiting' \| 'failed'` | yes | `'ready'` | `running` is persisted **before** any network call, so a SW killed mid-op is detected on restart. |
 | `attempts` | number | yes | 0 | Counts only attempts that weren't offline (D-22). Limit 8. |
@@ -354,7 +354,7 @@ Indexes: `byNotebookCreated` `[notebookId, createdAt]` (active-notebook list, ex
 | `docCache` | `Record<notebookId, {docId, revisionId, endIndex, endsEmpty}>` | Avoids reading the whole Doc on every append. Invalidated by revision mismatch. |
 | `lastExportAt` | number | Set only by a completed all-notebooks export (M-35, D-27). |
 | `pendingAlerts` | `{syncFailed?: number, driveFull?: true}` | Second line on the next save toast; cleared after shown (M-53). |
-| `notices` | `{id, kind, notebookId?, at}[]` | One-time banners: Doc recreated (M-46), Doc almost full (M-47), organisation blocks sharing. Max 20. |
+| `notices` | `{id, kind, notebookId?, at}[]` | One-time banners, dismissible: Doc recreated (M-46), Doc almost full (M-47), organisation blocks sharing. Max 20. |
 | `errorLog` | `{at, opKind, errorClass, code}[]` | Last 20 sync errors for "Copy debug info" (M-52). Never content, titles, URLs or tokens. |
 | `fallbackEnabled` | boolean | Mirrors whether the user turned on the copy fallback switch; truth is `permissions.contains`. |
 
@@ -479,9 +479,9 @@ sequenceDiagram
 Step by step, with the layer each step belongs to:
 
 1. **UI event** — Chrome delivers the command to `sw/index.ts` (Entry), which calls `save.saveSelection(tab)` (Service). There is no client-side state on the page; the page holds only the selection.
-2. **Restricted check** — `restricted.ts` rejects `chrome:`, `chrome-extension:`, `edge:`, `about:`, `view-source:`, Web Store URLs and `file:` without access. Result: "!" badge for 2 s (Key rules: pages the add-on can't reach). The clipboard is never touched here.
-3. **Probe** — one tiny function injected into every frame that accepts it. Returns facts only, never text. Password fields report `isPassword` (M-04).
-4. **Decide** (pure function in `save.ts`): a frame with a selection wins (focused frame first) → capture; focused password field → "Nothing selected"; no selection and focus on a cross-site frame/PDF → fallback B; focus on a canvas-like surface → fallback A; otherwise "Nothing selected" (M-05). Empty contenteditables are not canvas-like, so Gmail/Notion don't trigger the permission prompt.
+2. **Restricted check** — `restricted.ts` rejects `chrome:`, `chrome-extension:`, `edge:`, `about:`, `view-source:`, Web Store URLs and `file:` without access. Result: "!" badge for 2 s (Key rules: pages the add-on can't reach). The clipboard is never touched here. If `tab.url` is unknown, the probe runs anyway; if injection then fails, "!" badge and no clipboard read.
+3. **Probe** — one tiny function injected into every frame that accepts it. Returns facts only, never text. `selLen` counts trimmed text; for inputs/textareas it comes from `selectionStart`/`selectionEnd` on `value`, and input types that throw there (email, number) report unreadable. `isPassword` (M-04) walks `activeElement` through shadow roots and is true for `type=password` or `autocomplete` `current-password` / `new-password` / `one-time-code`.
+4. **Decide** (pure function in `save.ts`): a frame with a selection wins (focused frame first) → capture; focused password field → "Nothing selected"; no selection and the top frame's `activeTag` is `IFRAME`/`EMBED`/`OBJECT` (cross-site frame/PDF) → fallback B; focus on a canvas-like surface (a focused `CANVAS`, or Docs' text-event iframe) → fallback A; otherwise "Nothing selected" (M-05). Injection fails on a known non-restricted page (PDF viewer) → fallback B. An empty selection in a contenteditable is not canvas-like, so Gmail, Notion and Slack get "Nothing selected", not the permission prompt.
 5. **Capture** — in the chosen frame: selection → HTML fragment → Turndown → `markdown`; `plain` from `selection.toString()` (or `value.slice` for inputs). Returns data; stores nothing.
 6. **Validation** — the SW sanitises `plain` (`shared/sanitize.ts`) and re-checks emptiness. Title and URL come from the `tab` object, not the page.
 7. **Business logic** — resolve the active notebook (`activeNotebookId`, falling back to Inbox), build the `Note` row, update `notebook.lastUsedAt`.
@@ -523,14 +523,24 @@ sequenceDiagram
 
 | Flow | Difference from §6.1 |
 |---|---|
-| **Popup open / list (reads)** | Popup reads IndexedDB directly (no SW round trip): all non-deleted note rows via `byCreated`, plus `notebooks` and `chrome.storage.local`. Text fields loaded once; search filters in memory, debounced 100 ms (M-27). Renders the first 100 rows; more on scroll. Thumbnails are `URL.createObjectURL` from `thumbs`, loaded as rows render, revoked on unmount. Sends `sweep` to the SW (removes notes deleted > 5 s ago) and clears the "!" badge. |
+| **Install / startup** | `onInstalled` runs on every reason: `contextMenus.removeAll()` then create the menu (avoids a duplicate-id error on update/reload), open/migrate the DB; on `install` also create Inbox, make it active and open the welcome tab. `onStartup`: account check, kick sync. |
+| **Right-click (M-02)** | `contextMenus.onClicked` gives `info.frameId`; capture runs in that frame when injection is allowed. Otherwise `info.selectionText` is saved as plain text; it loses line breaks (P-3). |
+| **Popup open / list (reads)** | Popup reads IndexedDB directly (no SW round trip): all non-deleted note rows via `byCreated`, plus `notebooks` and `chrome.storage.local`. Text fields loaded once; search filters in memory, debounced 100 ms (M-27). Renders the first 100 rows; more on scroll. Thumbnails are `URL.createObjectURL` from `thumbs`, loaded as rows render, revoked on unmount. Sends `sweep` to the SW (removes notes deleted > 5 s ago with their images and thumbs; also run on SW start) and clears the "!" badge. A plain toolbar-icon click (no fresh `popupIntent`) opens the full list. |
 | **Live updates** | `BroadcastChannel('db')` messages `{changed: noteIds \| 'all'}` → popup re-reads those rows. Header counts recomputed from the in-memory rows. |
-| **Screenshot (M-11–M-13)** | SW injects `ui.overlay` → user drags → overlay returns `{rect, innerWidth}` and removes itself, waits 2 animation frames → SW `captureVisibleTab` → crop with `OffscreenCanvas` (scale = bitmap.width / innerWidth) → one transaction writes note + image + thumb + op. Rate-limit error from Chrome → toast "Too fast, try again". |
-| **Copy fallback (M-06–M-09)** | Offscreen document reads/writes the clipboard; see §8.3 for the permission hand-off and §11 isn't involved. Saves plain text only; toast includes the first words. |
-| **Quick switcher (M-18)** | SW sets `popupIntent {view:'switcher'}` and calls `action.openPopup()`; if a popup is already open it posts `{show:'switcher'}` instead. Picking sends `setActive`; the SW toasts "Now saving to X" in the tab that had focus. |
+| **Screenshot (M-11–M-13)** | SW injects `ui.overlay` → user drags → overlay returns `{rect, innerWidth}` and removes itself, waits 2 animation frames → SW `captureVisibleTab(windowId, {format:'png'})` → `bitmap = createImageBitmap(await (await fetch(dataUrl)).blob())` → crop with `OffscreenCanvas` (scale = bitmap.width / innerWidth) → one transaction writes note + image + thumb + op. Rate-limit error from Chrome → toast "Too fast, try again". |
+| **Copy fallback (M-06–M-09)** | Offscreen document reads/writes the clipboard; see §8.3 for the permission hand-off and §11 isn't involved. Saves plain text only; toast is `Added to X notes: "<first words>…"`. Detail below. |
+| **Quick switcher (M-18)** | SW checks `runtime.getContexts({contextTypes:['POPUP']})`: a popup already open → post `{show:'switcher'}`; else set `popupIntent {view:'switcher'}` and call `action.openPopup()`. If `openPopup()` rejects: clear the intent; on a scriptable page inject the in-page switcher, drawn top right inside the page; where that's impossible, "!" badge + toast "Click the eazy-notes icon to switch notebooks" (R-2). Picking sends `setActive`; the SW toasts "Now saving to X" in the tab that had focus, or sets the badge if it can't toast there. A hotkey-opened switcher closes the popup after pick/create; from the header dropdown it returns to the list. Esc closes the picker (switcher → close the popup; dropdown / Move to… → back to the list). |
 | **Background sync (M-37–M-47)** | Not user-triggered. Runner loop in §6.4. |
-| **Export (M-34)** | Popup → SW `export` → SW → offscreen `buildExport` (reads IDB, builds Markdown + zip, returns a blob URL) → SW `downloads.download` → on completion SW tells offscreen to revoke the URL and, for all-notebooks, sets `lastExportAt`. |
+| **Export (M-34)** | Popup → SW `export` → SW → offscreen `buildExport` (reads IDB, builds Markdown + zip, returns a blob URL) → SW `downloads.download` → on `downloads.onChanged` complete **or** interrupted, SW tells offscreen `{revoke: url}` and, for a completed all-notebooks export, sets `lastExportAt`. A note's stored `markdown` is used as-is when present, otherwise its plain text is Markdown-escaped; only `http`/`https` links are kept. Zip (store only) holds `notes.md` and `images/<noteId>.png`, linked from `notes.md` by relative path. Filename `eazy-notes/eazy-notes-<safe name or all>-YYYY-MM-DD.zip`; safe name removes `/\:*?"<>\|`, leading dots and trailing spaces. A running export keeps the offscreen document open until the SW reports the download finished. |
 | **Scheduled work** | `chrome.alarms`: `sync` (next backoff time; also 30-min Drive-full recheck) and `sweep` (housekeeping on start). No other background jobs. |
+
+**Copy fallback detail (M-06–M-09).**
+
+- `ensureOffscreen()` keeps one document, created with reasons `[CLIPBOARD, BLOBS]`, guarded by a module-level promise plus `runtime.getContexts` so two callers can't create it twice. It closes itself after 60 s without messages.
+- All clipboard I/O uses `execCommand('paste'/'copy')` on a hidden textarea, because an offscreen document never has focus, so `navigator.clipboard` fails there. Writes go through a `copy` event handler (`setData('text/plain', s)` + `preventDefault()`) fired by `execCommand('copy')`, so any string, including `""`, can be written and the sentinel never stays on the clipboard.
+- **Mode A** (reachable pages: Docs, canvas apps): `prev = clipboardRead()` (`""` if the clipboard held an image or nothing; kept in offscreen memory only, never stored or logged) → `clipboardWrite(sentinel)` (a random string) → `capture.copy()` in the focused frame, so the page's own copy handler fills the clipboard → `text = clipboardRead()` → `clipboardWrite(prev)` **always**, also when `text == sentinel`. `text == sentinel` means the page didn't copy → toast "Press <copy key> first, or right-click → Save to eazy-notes".
+- **Mode B** (PDF viewer, cross-site frame): `text = clipboardRead()`. Empty, or `hash(text) == lastFallbackHash` → the same "Press <copy key> first…" toast.
+- Both modes: trimmed text empty → "Nothing selected"; else save as plain text, set `lastFallbackHash = hash(text)`, toast `Added to X notes: "<first words>…"`. `<copy key>` is the platform's copy key (Ctrl+C, or ⌘C on Mac).
 
 ### 6.4 Sync runner (the background flow)
 
@@ -547,11 +557,13 @@ sequenceDiagram
     R->>R: already running? set rerun flag, return
     R->>G: cleanup pendingDriveFiles (delete each, 404 = done)
     R->>G: account check (permissionId) once per run
+    R->>R: google.status ≠ connected or pausedReason set → stop (driveFull: alarm +30 min first)
     loop until queue empty, paused, or head waiting
         R->>DB: head = lowest seq with status ∈ {ready, waiting, running}
+        R->>DB: no head → confirm empty in the same tx, clear the sync alarm, stop
         R->>R: note missing → drop op · note deleted → park op in note.deletedOp
-        R->>R: head.nextAt > now → set alarm(nextAt), stop
-        R->>DB: head.status=running, attempts++ (unless offline), firstTriedAt ??= now
+        R->>R: head.nextAt > now → set alarm(nextAt) (+ setTimeout if < 30 s and SW awake; alarms have a 30 s minimum), stop
+        R->>DB: head.status=running, attempts++ (undone if the fetch fails as offline, §10.3), firstTriedAt ??= now
         R->>G: run op (append / move / rename)
         G->>D: fetch … (25 s timeout, rate-limited)
         D-->>G: response
@@ -574,12 +586,12 @@ sequenceDiagram
     participant B as buildAppend (pure)
 
     O->>DR: ensureFolder() (appProperties lookup, trashed check, create if missing)
-    O->>DR: ensureDoc(notebook) (docId, or find by name in folder, or create)
+    O->>DR: ensureDoc(notebook) (docId + trashed check once per Doc per run, or find by name in folder, or create)
     O->>DO: get(fields=revisionId)
     alt revisionId == docCache.revisionId
         O->>O: use cached endIndex / endsEmpty
     else
-        O->>DO: get(body end paragraphs) → endIndex, endsEmpty
+        O->>DO: full get (field mask below) → endIndex, endsEmpty
     end
     opt op.attempts > 1 (lost-reply check)
         O->>DO: get(fields=namedRanges) → has en_<noteId>_<seq>? → mark synced, done
@@ -594,7 +606,33 @@ sequenceDiagram
     O->>O: if note.notebookId changed during the write → add move op
 ```
 
-The image append (M-40, NFR-12): `files.generateIds` → add to `pendingDriveFiles` → multipart upload (≤ 2× Doc content width, ≤ 25 MP; original untouched) → `permissions.create(anyone, reader)` → `batchUpdate` with `insertInlineImage` + named range → `files.delete` → remove from `pendingDriveFiles`. Steps after the upload are retried from the cleanup list if the SW dies.
+**Doc layout and `buildAppend` rules (M-39).**
+
+- Layout: `[note][empty][note][empty]…`. Each note is its own paragraph(s) followed by one empty paragraph; the Doc always ends with exactly one empty paragraph, which is the Doc's mandatory final paragraph.
+- Sanitise (`shared/sanitize.ts`) before hashing or writing: `\r\n`/`\r` → `\n`; remove U+0000–U+0008 and U+000B–U+001F (keep `\n` and tab); remove private-use U+E000–U+F8FF. `contentHash` is over this sanitised string. All lengths and Doc indices are UTF-16 code units.
+- Read: cheap `get(fields=revisionId)`; on mismatch or no cache, full `get(fields=revisionId,documentStyle,body.content(startIndex,endIndex,paragraph(elements(startIndex,endIndex,textRun(content)))))` (a full read is needed when the user edited the Doc or there is no cache; `documentStyle` gives the content width). `E` = last `endIndex`; `endsEmpty` = the final paragraph has no text.
+- Insert at `E−1`:
+
+| Doc end state | Insert | Result |
+|---|---|---|
+| Empty Doc (body is only the final `\n`) | `text + "\n"` at index 1 | `[text][empty]` |
+| Ends with an empty final paragraph | `"\n" + text + "\n"` | old empty paragraph becomes the separator |
+| Ends with text | `"\n\n" + text + "\n"` | `[user text][empty][text][empty]` |
+
+- Style reset over a range from the first new paragraph to the end, never the user's own last paragraph. In the "ends empty" case the range includes the old empty paragraph (now the separator), because it may carry a leftover bullet. Requests: `updateParagraphStyle {namedStyleType: NORMAL_TEXT}, fields:'*'`; `deleteParagraphBullets`; `updateTextStyle {}, fields:'*'`.
+- `createNamedRange(en_<noteId>_<op.seq>)` over the note text only. Requests apply in order, so named-range indices are post-insert.
+- On success: new `revisionId` from the reply's `writeControl`, or one `get(fields=revisionId)` if absent (R-22); `endIndex += inserted length`; `endsEmpty = true`. Size warning (M-47) when `E > 0.8 × 1,020,000`.
+
+**Image append (M-40, NFR-12):** `files.generateIds` → add to `pendingDriveFiles` → multipart `files.create` with that id, name `<random>.png`, parent the `screenshots` folder (upload copy ≤ 2× Doc content width (~1250 px) and ≤ 25 MP to keep uploads small and fast; original untouched) → `permissions.create {type:'anyone', role:'reader'}` (org refusal → per-note permanent) → `batchUpdate` with `insertInlineImage` at the computed index with the same surrounding `"\n"`s as text, `objectSize.width = min(content width, imageWidthCss × 0.75)` pt (scale down only, never up), the same style reset, and `createNamedRange` over the image → `files.delete` → remove from `pendingDriveFiles`. Docs copies the image at insert time, so deleting the Drive file afterwards is safe. Expected: the Doc's inline image keeps the original URL as its source URI, which stops working once the file is deleted (the privacy policy states this; R-5 confirms it). Steps after the upload are retried from the cleanup list if the SW dies. The `eazy-notes/screenshots` subfolder keeps temporary images apart from notebook Docs and is normally empty; it is created on the first screenshot, reused after, and recreated if deleted or trashed.
+
+**Remove (move source, M-19):** `get(fields=namedRanges,body.content(startIndex,endIndex,paragraph(elements(startIndex,endIndex,textRun(content)))))` → find `note.rangeName`; missing, or the text no longer hashes to `contentHash` → skip the removal. Otherwise one `batchUpdate` with `requiredRevisionId`: `deleteContentRange` over the note plus its following separator (never the Doc's final newline) and `deleteNamedRange` in the same batch; then update `docCache`.
+
+**Discovery (M-37, M-38):**
+
+- Folder created with `appProperties {eazyNotes:'root'}`, found with `appProperties has {key='eazyNotes' and value='root'} and trashed=false`; fallback `name='eazy-notes' and mimeType='application/vnd.google-apps.folder' and trashed=false`. Not limited to the My Drive root, so a moved folder is still found. The `screenshots` subfolder is found the same way with value `'screenshots'`.
+- Doc: `name='<name>' and '<folderId>' in parents and mimeType='application/vnd.google-apps.document' and trashed=false`; else create the Doc in the folder. Oldest `createdTime` wins for both folder and Doc.
+- Query escaping: `\` → `\\`, `'` → `\'`.
+- Trashed check (`files.get(id, fields=trashed)`): the folder before creating a Doc in it; each Doc once per runner run. Only `trashed` counts: the user renaming or moving the folder or a Doc in Drive is harmless, because they are tracked by file ID (P-16).
 
 ---
 
@@ -639,7 +677,7 @@ type AppErrorShape = { code: ErrorCode; message: string; retryable: boolean };
 - `message` is the user-facing text from `copy.ts`, so views can display it directly; views may also switch on `code`.
 - **Pagination:** none over messages. Lists are read straight from IndexedDB by the popup and paged in the DOM (100 rows per batch).
 - **Versioning:** all contexts ship in one bundle and update together, so the protocol has no version field. An extension update reloads extension pages; `db.onversionchange` closes stale DB handles.
-- **Validation:** `messages.ts` (SW side) checks `sender.id === chrome.runtime.id` and `sender.url` starts with `chrome.runtime.getURL('')`, then validates the payload shape with hand-written type guards (no schema library). Messages from page scripts are rejected.
+- **Validation:** `messages.ts` (SW side) checks `sender.id === chrome.runtime.id` and `sender.url` starts with `chrome.runtime.getURL('')`, then validates the payload shape with hand-written type guards (no schema library). Messages from page scripts are rejected: their `sender.url` is the web page's URL, so the prefix check fails.
 
 ### 7.3 Messages by area
 
@@ -662,13 +700,13 @@ All through `google/client.ts`: `Authorization: Bearer`, `AbortSignal.timeout(25
 | Purpose | Endpoint |
 |---|---|
 | Account | `GET drive/v3/about?fields=user(emailAddress,permissionId)` |
-| Find folder / Doc | `GET drive/v3/files?q=…` (`appProperties`, name, parent, mimeType, `trashed=false`) |
+| Find folder / Doc | `GET drive/v3/files?q=…` (`appProperties`, name, parent, mimeType, `trashed=false`; exact queries in §6.4 Discovery). The folder query has no parent filter, so it searches anywhere in Drive. |
 | Create folder / Doc | `POST drive/v3/files` (Docs created as `application/vnd.google-apps.document` with parent) |
 | Trashed check | `GET drive/v3/files/{id}?fields=trashed` |
 | Rename Doc | `PATCH drive/v3/files/{id}` `{name}` |
 | Screenshot upload | `GET drive/v3/files/generateIds` → `POST upload/drive/v3/files?uploadType=multipart` |
 | Share / unshare | `POST drive/v3/files/{id}/permissions` `{type:'anyone', role:'reader'}`; `DELETE drive/v3/files/{id}` |
-| Read Doc | `GET docs/v1/documents/{id}?fields=…` (revisionId; end paragraphs; namedRanges) |
+| Read Doc | `GET docs/v1/documents/{id}?fields=…`: `revisionId` (cheap check); `revisionId,documentStyle,body.content(startIndex,endIndex,paragraph(elements(startIndex,endIndex,textRun(content))))` (end state); `namedRanges` (lost-reply check); `namedRanges,body.content(startIndex,endIndex,paragraph(elements(startIndex,endIndex,textRun(content))))` (remove) |
 | Write Doc | `POST docs/v1/documents/{id}:batchUpdate` with `writeControl.requiredRevisionId` |
 | Revoke | `POST https://oauth2.googleapis.com/revoke` (token in form body) |
 
@@ -710,8 +748,9 @@ sequenceDiagram
     D-->>SW: email, permissionId
     SW->>SW: permissionId differs from stored? → clear folder/Doc IDs + docCache
     SW->>SW: google = {connected, email, permissionId}
+    SW->>D: ensureFolder() (find or create the eazy-notes folder now, so "Open Drive folder" works right away, M-37, M-38; if it fails, connect still succeeds and the runner retries it on the first op, §10)
     SW-->>PO: ok
-    SW->>SW: kick sync (folder found or created on first op, M-38)
+    SW->>SW: kick sync
 ```
 
 Errors shown: "Sign in to Chrome first" (no Chrome account), "Chrome sign-in is turned off on this device" (policy), cancelled (no message, state back to disconnected).
@@ -726,10 +765,10 @@ Errors shown: "Sign in to Chrome first" (no Chrome account), "Chrome sign-in is 
 
 Chrome shows the optional-permission prompt only after a click inside the extension, so a hotkey can't request it directly.
 
-1. Fallback needed and `clipboardRead` not granted → SW stores `pendingSave` and `popupIntent {view:'grant'}`, toasts "One-time setup needed", calls `action.openPopup()`.
+1. Fallback needed and `clipboardRead` not granted → SW stores `pendingSave` and `popupIntent {view:'grant'}`, toasts "One-time setup needed", calls `action.openPopup()`. If `openPopup()` rejects → toast "Click the eazy-notes icon to finish setup"; the grant intent stays valid 60 s, like `pendingSave`.
 2. Popup – permission request opens a `grant` port. **Allow** posts `requesting` then calls `chrome.permissions.request({permissions:['clipboardRead']})` in the same click handler.
 3. SW `permissions.onAdded` → if `pendingSave` < 60 s old and its tab is still active → finish the save.
-4. **Not now** / denied → toast "Can't read the selection here. Use right-click → Save to eazy-notes". Port closed before `requesting` → same. Port closed after `requesting` (Chrome's prompt closes the popup) → wait for `onAdded` until `pendingSave` expires.
+4. **Not now** / denied → toast "Can't read the selection here. Use right-click → Save to eazy-notes" in `pendingSave.tabId`, and clear `pendingSave`. Port closed before `requesting` → same. Port closed after `requesting` (Chrome's prompt closes the popup) → wait for `onAdded` until `pendingSave` expires; on expiry → the same toast. After Allow or Not now the grant view closes the popup.
 
 ### 8.4 Disconnect (M-45)
 
@@ -769,14 +808,14 @@ PRD defines one role, **User**, who can do everything. There is no role field an
 
 - **SW (authoritative):** message sender check; payload type guards; notebook name rules; Inbox guard; note/notebook existence; undo window.
 - **Database:** unique `byNameKey` index (duplicate names), single-FK fields, transactions (atomicity).
-- **UI (convenience only):** hides Inbox rename/delete, disables the note's current notebook in Move to…, shows inline name errors before sending.
+- **UI (convenience only):** hides Inbox rename/delete, shows the note's current notebook in Move to… with `aria-disabled` and the label "current" (still focusable and announced), shows inline name errors before sending.
 - **Chrome:** `activeTab` limits page access to the tab and gesture; `drive.file` limits Google access to files we created.
 
 ### 9.4 Chrome permissions (exactly these; NFR-3)
 
 | Permission | Needed for | Install warning |
 |---|---|---|
-| `storage`, `unlimitedStorage` | Notes, images, settings (M-10, "No limit") | No |
+| `storage`, `unlimitedStorage` | Notes, images, settings (M-10, "No limit"); `unlimitedStorage` removes Chrome's 10 MB default quota | No |
 | `contextMenus` | "Save to eazy-notes" (M-02) | No |
 | `activeTab`, `scripting` | Probe, capture, toast, screenshot layer in the gesture's tab only (M-01, M-11, M-22) | No |
 | `downloads` | Zip export (M-34) | "Manage your downloads" |
@@ -784,7 +823,9 @@ PRD defines one role, **User**, who can do everything. There is no role field an
 | `alarms` | Retries after SW sleep / restart (M-41) | No |
 | `notifications` | Sync alerts (M-53) | "Display notifications" |
 | `clipboardWrite`, `offscreen` | Copy fallback, clipboard restore, export zip (M-06, M-34) | No |
-| `clipboardRead` (**optional**) | Read copied text (M-06–M-08) | Only when the user allows it |
+| `clipboardRead` (**optional**) | Read copied text (M-06–M-08) | Only when the user allows it: "Read data you copy and paste" |
+
+Manifest commands: `save-selection` (Ctrl/⌘+Shift+S), `screenshot` (Ctrl/⌘+Shift+X), `switch-notebook` (Ctrl/⌘+Shift+E), `_execute_action` (no default key; the user can set one).
 
 No host permissions, no content scripts. If prototype check 4 shows Google API `fetch` needs one, add `https://www.googleapis.com/*` only, and update the store permission reasons (M-50).
 
@@ -822,13 +863,13 @@ User-facing text for each code lives in `shared/copy.ts` (one table, unit-tested
 | Category | Raised by | Propagation | User sees | Logged |
 |---|---|---|---|---|
 | **Validation** (empty selection, password field, bad notebook name) | Services (`save.ts`, `names.ts`) | `AppError` → toast (save) or reply (popup) | Toast "Nothing selected" (M-05); inline name error | No (expected) |
-| **Capture** (restricted page, injection fails, capture rate limit, clipboard denied/stale) | `save.ts`, `screenshot.ts`, `fallback.ts` | `AppError` → toast, or "!" badge where no toast is possible | "!" badge (M-23); "Too fast, try again" (M-13); "Press Ctrl+C first…" (M-09); "Can't read the selection here…" | `console.warn` in dev builds only |
-| **Auth** (401 twice, scope missing, wrong account, sign-in disabled) | `google/client.ts`, `auth.ts` | `GoogleError` → classifier → **global pause** | Header "Reconnect Google" + reason (M-43) | `errorLog` |
+| **Capture** (restricted page, injection fails, capture rate limit, clipboard denied/stale) | `save.ts`, `screenshot.ts`, `fallback.ts` | `AppError` → toast, or "!" badge where no toast is possible | "!" badge (M-23); "Too fast, try again" (M-13); "Press <copy key> first…" (M-09); "Can't read the selection here…" | `console.warn` in dev builds only |
+| **Auth** (401 twice, `insufficientPermissions` (account-level), scope missing, wrong account, sign-in disabled) | `google/client.ts`, `auth.ts` | `GoogleError` → classifier → **global pause** | Header "Reconnect Google" + reason (M-43) | `errorLog` |
 | **Not found** (local) | Services | `AppError` → reply | Rare: list refreshes, nothing shown | No |
-| **Not found** (Google: Doc/folder 404 or trashed, `appNotAuthorizedToFile`) | Google client | classifier → **recreate** | One-time banner "React Doc was deleted in Drive, so a new one was created" (M-46) | `errorLog` |
+| **Not found** (Google: Doc/folder 404 or trashed, `appNotAuthorizedToFile`, `insufficientFilePermissions` on a Doc) | Google client | classifier → **recreate**: append → clear the ID, recreate, notice (M-46), retry; move source gone → skip the removal, continue with the append; rename → clear `docId`, drop the op (no Doc is created just to rename) | One-time banner "React Doc was deleted in Drive, so a new one was created" (M-46) | `errorLog` |
 | **Conflict** (duplicate notebook name; Doc revision changed) | DB unique index / Docs `requiredRevisionId` | Name: `AppError('name-taken')` → inline. Revision: refetch + rebuild ≤ 3, then transient | "A notebook with this name already exists"; revision conflicts are invisible | revision: `errorLog` only after 3 |
 | **Network** (offline, connection refused, timeout) | `fetch` rejects / `AbortSignal.timeout` | `NetworkError` → classifier → **transient**; offline doesn't count toward limits, timeouts do | Header "Offline · N waiting" (M-44) | `errorLog` (timeouts) |
-| **Server / quota** (5xx, 429, rate limit) | Google client | **transient** with backoff / `Retry-After` | Header "Syncing…" | `errorLog` |
+| **Server / quota** (5xx, 429, `rateLimitExceeded` / `userRateLimitExceeded`, often sent as 403) | Google client | **transient** with backoff / `Retry-After` | Header "Syncing N…" | `errorLog` |
 | **Drive full** (`storageQuotaExceeded`) | Google client | **global pause** `pausedReason='driveFull'`, recheck every 30 min | Header "Google Drive is full. Free space, then retry" + Retry now; sync alert (M-53) | `errorLog` |
 | **Per-note permanent** (bad image, request too large, Doc over size limit, org blocks link sharing, retry limit reached) | classifier | op `failed`, note ⚠ with `syncReason`; queue continues | ⚠ + Retry on the note (M-42); sync alert (M-53) | `errorLog` |
 | **Internal** (bug, unexpected exception) | anywhere | caught at Entry → `internal`; a save that fails internally shows an error toast but never reports success | Toast "Something went wrong. Try again." | `errorLog` + `console.error` |
@@ -837,6 +878,7 @@ User-facing text for each code lives in `shared/copy.ts` (one table, unit-tested
 
 | Rule | Value |
 |---|---|
+| Transient | Op `status='waiting'`, `nextAt` = now + backoff. Waits < 30 s also get a `setTimeout` while the SW is awake (alarms have a 30 s minimum). |
 | Backoff | 30 s → 2 min → 10 min → 30 min (then every 30 min) |
 | 429 | `Retry-After` if given, else 5 s doubling to 60 s |
 | Attempt limit | 8 counted attempts → per-note permanent "Couldn't sync after several tries" |
@@ -845,7 +887,7 @@ User-facing text for each code lives in `shared/copy.ts` (one table, unit-tested
 | Offline | Fetch rejected while `navigator.onLine === false`, or `TypeError` before any response → no `attempts++`, no `firstTriedAt`; retry on `online` event, next alarm, or popup open |
 | Timeouts | Always count (so a stuck upload can't block the queue forever) |
 | Revision conflict | Refetch + rebuild up to 3× within one attempt |
-| Manual | Retry (note) → new `seq` at the end; Retry now (header) → clear pause/backoff |
+| Manual | Retry (note) → new `seq` at the end, note shows ⏳ at once; Retry now (header) → clear `pausedReason`/`nextAt` and kick |
 
 The classifier is one pure function (`sync/classify.ts`) with a table test covering every row above.
 
@@ -911,7 +953,7 @@ The extension has no runtime config and no `.env` at runtime. Values are injecte
 3. Upload `store.zip` in the Web Store dashboard; permission reasons and data-use form must match `site/privacy.md` (M-49, M-50).
 4. Privacy policy deploys automatically from `site/` via GitHub Pages on push to `main`.
 
-**One-time setup** (prerequisite, not part of the build): Web Store developer account and draft item (gives the permanent ID); Google Cloud project with Docs + Drive APIs, consent screen with `drive.file`, "In production", brand verification; Chrome-extension OAuth client with the extension ID; privacy-policy domain verified in Search Console.
+**One-time setup** (prerequisite, not part of the build): Web Store developer account and draft item (gives the permanent ID); Google Cloud project with Docs + Drive APIs, consent screen with `drive.file`, "In production" (in Testing only 100 listed users can sign in and they are signed out every 7 days), brand verification; Chrome-extension OAuth client with the extension ID; privacy-policy domain verified in Search Console (needed for the consent screen's homepage and privacy links); if Google won't accept the `github.io` domain, buy a cheap custom domain (~$10/yr).
 
 ---
 
@@ -919,15 +961,15 @@ The extension has no runtime config and no `.env` at runtime. Values are injecte
 
 | Area | Target | How the design meets it |
 |---|---|---|
-| **Save speed** | Toast < 200 ms normal, < 300 ms copy fallback (D-28) | SW ≤ 150 KB; Turndown only in the page bundle; one IDB transaction; toast injected right after commit; sync never awaited; offscreen document created in parallel with the probe when a fallback is likely. Measured in Playwright (cold and warm SW). |
+| **Save speed** | Toast < 200 ms normal, < 300 ms copy fallback (D-28); a saved note shows in an open popup within 0.2 s | SW ≤ 150 KB; Turndown only in the page bundle; one IDB transaction; toast injected right after commit; sync never awaited; offscreen document created in parallel with the probe when a fallback is likely; the popup updates on BroadcastChannel `{changed}`. Measured in Playwright (cold and warm SW). |
 | **Popup speed** | Opens and shows notes < 300 ms with 5,000 text notes + 500 images (NFR-6) | No framework; image bytes in a separate store; thumbnails (~240 px) loaded lazily per visible row; first 100 rows rendered; one indexed read for rows. Measured in Playwright with a seeded fixture. |
 | **Screenshot accuracy** | Pixel-exact at 100/125/150/200% scaling and non-100% zoom (M-12) | `scale = bitmap.width / innerWidth`; overlay removed and two rAFs awaited before capture; crop math in pure `crop.ts`, unit-tested; e2e at 150% zoom. |
 | **Durability** | Zero lost saves, including two tabs at once and crashes (NFR-5) | Single writer; atomic note+op transaction; persisted queue state; idempotent ops with lost-reply check; cleanup list. |
 | **Sync throughput** | Stay under Docs quotas (~60 writes/min; NFR-11) | Token bucket ~1 write/s, ~5 reads/s; `docCache` avoids full Doc reads. |
 | **Security** | No page can drive the extension; no XSS in extension pages | Sender check; type guards; `textContent` only, no `innerHTML` (ESLint rule); strict default MV3 CSP; only `http/https/file` links opened; no remote code (NFR-10). |
-| **Privacy** | Note content only to the user's Google Drive (NFR-4) | No analytics or network calls except Google APIs (CI test asserts the bundle contains no other hostnames); clipboard read only during a fallback save; previous clipboard held in memory only; notifications contain counts and fixed text; tokens and URLs scrubbed from logs; screenshots public for seconds and always deleted. |
+| **Privacy** | Note content only to the user's Google Drive (NFR-4) | No analytics or network calls except Google APIs (CI test asserts the bundle contains no other hostnames); clipboard read only during a fallback save; previous clipboard held in memory only; notifications contain counts and fixed text (they can appear on the lock screen); tokens and URLs scrubbed from logs; screenshots public for seconds and always deleted. |
 | **Minimal permissions** | Exactly §9.4 (NFR-3) | Manifest snapshot test fails if permissions change. |
-| **Accessibility** | Keyboard-only popup/switcher, visible focus, toast announced, WCAG AA contrast (NFR-7) | Semantic HTML; ARIA combobox for the notebook picker; `:focus-visible` ring; `role=status aria-live=polite` toast; colour tokens checked to 4.5:1 in light and dark; `prefers-reduced-motion` respected. Playwright + `@axe-core/playwright` check on popup views. |
+| **Accessibility** | Keyboard-only popup/switcher, visible focus, toast announced, WCAG AA contrast (NFR-7) | Semantic HTML; ARIA combobox for the notebook picker (input + `role=listbox` + `aria-activedescendant`); `:focus-visible` ring; `role=status aria-live=polite` toast, created empty and filled on the next frame so screen readers announce it; colour tokens checked to 4.5:1 in light and dark; `prefers-reduced-motion` respected. Playwright + `@axe-core/playwright` check on popup views. |
 | **Page safety** | No visual change to pages; fully removed after close (NFR-8) | Closed Shadow DOM, `adoptedStyleSheets`, `pointer-events:none` toast, single host element, all listeners removed on close. E2E on a strict-CSP fixture page. |
 | **Upgrade safety** | No data lost on update (NFR-13) | Versioned migrations + fixture test per release. |
 | **Reliability of Google sync** | One bad note never blocks others; nothing dropped on auth/quota issues | Retry limits (§10.3); global pause instead of per-note failure for account-wide problems. |
@@ -945,7 +987,7 @@ There is no telemetry (NFR-4), so "monitoring" means making problems visible to 
 | Debug info | Generated on "Copy debug info" (M-52) | On demand | Extension version, Chrome version, OS, `google.status`, queue counts by status, `pausedReason`, `errorLog`, DB schema version. Never note content. |
 | Developer console | `console.*` | Session | Dev builds log decisions and timings; store builds log only `console.error` for unexpected exceptions. Never note content. |
 | User-visible health | Popup header, ⚠ rows, banners, badge | Live | M-29, M-42, M-44, M-46, M-47. |
-| Alerts | `chrome.notifications` ids `sync-failed`, `drive-full` | Until replaced/cleared | M-53. Counts and fixed text only. |
+| Alerts | `chrome.notifications.create(id, {type:'basic', iconUrl, title:'eazy-notes', message})`, ids `sync-failed`, `drive-full` | Until replaced/cleared | M-53. Counts and fixed text only. One notification per kind: a new one with the same id replaces the old. `sync-failed`: "N notes didn't sync. Open eazy-notes to retry.", N = count of currently failed notes. `drive-full`: "Google Drive is full. Notes are waiting to sync.", once per pause, cleared when the pause ends. The title "eazy-notes" names the app; message texts never start with an "eazy-notes:" prefix, and the toast second line shows the same message without one. |
 
 **How problems are detected:** users see ⚠ / pause states and system notifications; they file a GitHub issue with pasted debug info (M-51, M-52); Web Store reviews and crash reports in the developer dashboard. Before each release, the manual checklist and update test (§15.4) catch regressions on real Google.
 
@@ -1008,6 +1050,7 @@ CI runs `check` (tsc + ESLint + Prettier), unit, integration and e2e on every pu
 | **Chrome `getAuthToken`, `drive.file`** | M-36, D-3 | `launchWebAuthFlow` with our own token storage; broader Drive scope | Chrome stores/refreshes tokens; non-sensitive scope means no security audit | Only Chrome's signed-in account (accepted, P-17); can't see hand-made Docs (P-16) |
 | **Quick switcher = popup view** | Must work on `chrome://` and PDFs (M-18, D-21) | In-page dialog | Works everywhere, no page CSS clashes | Appears top-right, not centred; needs `action.openPopup` (prototype check 2) |
 | **Offscreen document for clipboard and zip** | SW has no DOM, clipboard or blob URLs | Opening a hidden tab; popup doing it | Purpose-built MV3 API, invisible | Lifecycle to manage (one doc, 60 s idle close) |
+| **TypeScript strict** | Seven contexts exchange messages; an AI agent writes the code | JS + JSDoc `@ts-check` (same checks, no build step, clumsier; the fallback if TS tooling blocks); plain JS (fastest start, prototype only) | Cross-context protocol bugs become compile errors | Needs `tsc --noEmit` alongside esbuild |
 | **No UI framework** | Few small views; popup speed target | React/Preact/Lit | Smallest bundle, no framework conventions to learn | More manual DOM code; mitigated by small component functions |
 | **esbuild + tsc** | Need bundling and type checking | Vite, webpack, Rollup | Simplest config for multiple entry points; fast | No dev server/HMR (reload the extension instead) |
 | **`idb` + `fflate` added to Turndown** (deviation: sources said one runtime dependency) | An AI agent writes the code; IDB transaction lifetimes and zip CRC/headers are easy to get subtly wrong | Raw IndexedDB; hand-written zip | Well-tested, tiny, widely used | Two more pinned dependencies to update |
@@ -1045,32 +1088,43 @@ CI runs `check` (tsc + ESLint + Prettier), unit, integration and e2e on every pu
 | Automated Web Store publishing from CI | Would need store credentials in CI for a rare, manual release. |
 | Monorepo / multiple packages | One deployable; one `package.json`. |
 | Service-worker-side Turndown or zip code | Keeps the SW small for save latency. |
+| Rust / Go / Kotlin compiled to WASM | Still needs JS glue for every Chrome API, and nothing here is CPU-bound. |
+| Plain JavaScript (no types) | Untyped cross-context messages hide bugs; fine for the throwaway spike only. |
 
 ---
 
 ## 18. Risks & open questions
 
-Prototype items come from REQUIREMENTS §14 and DESIGN §12 step 0; all fallbacks are accepted in advance (D-30). The recommended answer is what to do if the prototype doesn't settle it.
+Prototype items are R-1…R-25 below; T-2.2 and T-2.3 run them. Every fallback is accepted in advance (D-30) except R-5, R-20 and R-21, which have none: a failure there is escalated to the user. The recommended answer is what to do if the prototype doesn't settle it.
 
 | # | Risk / unknown | Impact | Recommended answer |
 |---|---|---|---|
-| R-1 | Google Docs/Sheets/Slides and canvas apps copy their selection when the extension calls `execCommand('copy')` (M-06) | One-key saves in Docs | Prototype first. Per-site fallback to "Ctrl+C then shortcut". |
-| R-2 | `chrome.action.openPopup()` from a command handler opens the popup reliably (M-18, M-08) | Quick switcher and permission hand-off | Prototype. Fallback: in-page switcher on scriptable pages, popup + toast "Click the eazy-notes icon" elsewhere. |
+| R-1 | Google Docs/Sheets/Slides and canvas apps copy their selection when the extension calls `execCommand('copy')` (M-06) | One-key saves in Docs | Prototype first. Per-site fallback to "Ctrl+C (⌘C on Mac) then shortcut". |
+| R-2 | `chrome.action.openPopup()` from a command handler opens the popup reliably (M-18, M-08) | Quick switcher and permission hand-off | Prototype; probe the failure modes: no focused window, popup already open, called outside a user gesture. Fallback when `openPopup()` rejects: on scriptable pages show the in-page switcher, drawn top right inside the page; where that's impossible, "!" badge + toast "Click the eazy-notes icon to switch notebooks" (grant: "…to finish setup", §8.3). |
 | R-3 | `clipboardRead` works as an optional permission requested from the popup, and the popup survives the prompt (M-08) | Copy fallback | Prototype. Fallback: request at install, or right-click only. |
 | R-4 | Google API `fetch` from the SW works without host permissions | Install warning | Prototype. Fallback: `https://www.googleapis.com/*` host permission + store text update. |
-| R-5 | `insertInlineImage` accepts a briefly link-shared Drive file URL (M-40) | Screenshots in Docs | Prototype the exact URI form. No fallback exists that keeps the no-server rule; if it fails, escalate before building image sync. |
+| R-5 | `insertInlineImage` accepts a briefly link-shared Drive file URL (M-40) | Screenshots in Docs | Prototype the exact URI form, and check what source URL the Doc keeps after the Drive file is deleted (§6.4). No fallback exists that keeps the no-server rule; if it fails, the lead stops and escalates to the user before T-7.7 (image sync). |
 | R-6 | Named ranges survive edits around them (M-19, P-14) | Moves, duplicate prevention | Prototype. Fallback: moves only append, retries accept rare duplicates. |
 | R-7 | `drive.file` still sees the folder after a reinstall (M-38) | Continuity | Prototype. Fallback: new folder; old Docs stay in Drive. |
 | R-8 | `allFrames:true` under `activeTab` reaches `about:blank` frames (Docs' text-event iframe) and skips cross-site frames cleanly | Save decision logic | Prototype. Fallback: copy via `iframe.contentDocument` from the top frame. |
-| R-9 | Cold SW save latency fits 200 ms on slower machines (M-22) | Speed target | Measure in the spike on a low-end machine; if over, pre-warm with `runtime.onStartup` work and trim the SW bundle further. |
+| R-9 | Cold SW save latency fits 200 ms on slower machines (M-22) | Speed target | Measure in the spike on a low-end machine, for both the normal path (≤ 200 ms) and the copy-fallback path (≤ 300 ms), cold and warm; if over, pre-warm with `runtime.onStartup` work and trim the SW bundle further. |
 | R-10 | The SW receives the `online` event | Offline notes sync promptly | Don't rely on it: alarms at backoff times plus popup-open kicks guarantee progress; `online` is a bonus. |
 | R-11 | Offline detection is imprecise (captive portals, flaky Wi-Fi report "online") | Notes reaching ⚠ during a long bad connection | Accept: timeouts count, by design, so nothing is stuck forever; Retry adds the note at the end. |
 | R-12 | The 80% warning counts characters only; image-heavy Docs slow down earlier (M-47) | Slow Docs before any warning | Accept for v1; note in the privacy/help text. Revisit if users report it. |
-| R-13 | `turndown-plugin-gfm` is stable but rarely updated | Unmaintained dependency | Accept; it's small, bundled and only runs in pages. If it breaks, vendor the two rules we use (tables, strikethrough). |
-| R-14 | Google brand verification time and Web Store review rejections (P-26, P-27) | Release date | Start verification as soon as the privacy policy is live; publish only after verification (PRD Done means). |
+| R-13 | `turndown-plugin-gfm` is stable but rarely updated | Unmaintained dependency | Accept; it's small, bundled and only runs in pages. If it breaks, vendor the two rules we use (tables, strikethrough). Math (MathML/KaTeX) converts poorly and is saved as text. |
+| R-14 | Google brand verification time and Web Store review rejections (P-26, P-27) | Release date | First reviews take a day to a few weeks. Most rejections are permissions without a clear reason or a privacy policy that doesn't match behaviour; §9.4 reasons and `site/privacy.md` cover both (M-49, M-50). Start verification as soon as the privacy policy is live; publish only after verification (PRD Done means). |
 | R-15 | Google fake drifts from real API behaviour | Tests pass, production fails | Manual real-account checklist before each release; update the fake whenever a real-world bug is found. |
 | R-16 | A link-public screenshot outlives the few seconds (crash + browser never restarts the SW) | Privacy (Key rules) | Cleanup runs on every sync run, startup and disconnect; random file names; document in the privacy policy. |
 | R-17 | Users with Chrome sign-in disabled by policy can't connect | Can't sync | Clear message; local use + export still work (PRD "Not for" covers non-Google users). |
+| R-18 | The toast can be shown on Chrome's PDF viewer pages | Save confirmation on PDFs | Spike T-2.2. Fallback: ✓ / "!" badge (M-23). |
+| R-19 | `drive.file` passes Google verification without a security audit | Release date | Not a spike; checked during T-9.4. Mitigation: plan for a longer review before release. |
+| R-20 | `execCommand('paste')` works in the offscreen document | Copy fallback reads | Spike T-2.2. Fallback: escalate; right-click still works. |
+| R-21 | The offscreen document can write `""` and arbitrary text via a `copy` event handler, and the sentinel is always removed, even when the clipboard held an image | Stale saves; clipboard left holding the sentinel | Spike T-2.2. Fallback: escalate; right-click still works. |
+| R-22 | The `batchUpdate` reply includes the new revision ID (`docCache` depends on it) | One extra read per append | Spike T-2.3. Fallback: one `get(fields=revisionId)` after each write. |
+| R-23 | Insert size limit for very large text | Very long notes fail to sync | Spike T-2.3. Fallback: per-note permanent "request too large" (§10.2). |
+| R-24 | A trashed Doc is still writable (why the trashed check exists) | Notes written into the trash unnoticed | Spike T-2.3. Keep the trashed check (§6.4 Discovery) either way. |
+| R-25 | The token revoke POST to `oauth2.googleapis.com` works from the SW (CORS); R-4 covers `googleapis.com` only | Disconnect leaves the grant in place | Spike T-2.3. Fallback: failure ignored; `clearAllCachedAuthTokens` still signs out locally. |
+| R-26 | Other people's sites will break selection reading, screenshots or the toast (P-28) | Saves fail on some sites | Accept. Mitigations: page-safety rules (NFR-8, §13), fallback messages (M-07, M-09), "Copy debug info" (M-52) for reports. |
 | Q-1 | Root `PRD.md` vs empty `docs/AI/PRD.md` | Two places for the source of truth | Resolved: `PRD.md` moved to `docs/AI/`; links updated. |
 
 ---
@@ -1096,7 +1150,7 @@ Prototype items come from REQUIREMENTS §14 and DESIGN §12 step 0; all fallback
 | M-15 | `notebooks` id `'inbox'`, `install.ts`, SW Inbox guard | |
 | M-16 | `notebookPicker` component (dropdown, switcher, move), `createNotebook` / `moveNote` with `newNotebookName` | |
 | M-17 | `storage.local.activeNotebookId` | |
-| M-18 | Popup switcher view, `popupIntent`, `action.openPopup`, `lastUsedAt` sort, toast "Now saving to …" | Prototype R-2 |
+| M-18 | Popup switcher view, `popupIntent`, `action.openPopup`, `page/switcher.ts` fallback, `lastUsedAt` sort, toast "Now saving to …" | Prototype R-2 |
 | M-19 | `moveNote`, `move` op, `buildRemove`, named ranges, `contentHash` | Prototype R-6 |
 | M-20 | `renameNotebook`, `rename` op → Drive `files.update` | |
 | M-21 | `deleteNotebook` transaction, Popup – confirm | |
@@ -1115,7 +1169,7 @@ Prototype items come from REQUIREMENTS §14 and DESIGN §12 step 0; all fallback
 | M-34 | `export` message, `offscreen/export.ts` (fflate), `chrome.downloads` | |
 | M-35 | `lastExportAt`, backup banner in `list.ts` | |
 | M-36 | `google/auth.ts`, manifest `oauth2` `drive.file` | |
-| M-37 | `google/drive.ts` ensureFolder / ensureDoc on first append | |
+| M-37 | `google/drive.ts` ensureFolder on connect, ensureDoc on first append | |
 | M-38 | Discovery by `appProperties` and name (§6.4, §7.4) | Prototype R-7 |
 | M-39 | `buildAppend`, `sanitize` | |
 | M-40 | Image append op, `pendingDriveFiles`, `imageWidthCss` | Prototype R-5 |

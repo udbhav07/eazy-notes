@@ -9,11 +9,11 @@ Work top to bottom. A task can start as soon as everything in its **Depends on**
 
 ## Milestones
 1. **Runnable skeleton**: the extension loads, the popup gets a reply from the service worker, and check/test/e2e/build/CI pass.
-2. **Setup and prototype spikes**: Google Cloud and the extension ID are set up. R-1…R-10 (Architecture §18) are answered and recorded in PROGRESS.md.
+2. **Setup and prototype spikes**: Google Cloud and the extension ID are set up. R-1…R-10, R-18 and R-20…R-25 (Architecture §18) are answered and recorded in PROGRESS.md.
 3. **Contracts and local text save**: select text, press Ctrl+Shift+S, and a toast appears with the note in IndexedDB. Right-click save also works.
 4. **Popup and notebooks (local)**: note list with search and filters, quick switcher, notebook create/rename/delete, move, delete with undo, settings.
 5. **Screenshots**: Ctrl+Shift+X, drag, an exact crop is saved, plus a thumbnail and a full-size viewer.
-6. **Copy fallback**: one key in Google Docs and Ctrl+C plus the key in a PDF, after one permission prompt.
+6. **Copy fallback**: one key in Google Docs and Ctrl+C (⌘C on Mac) plus the key in a PDF, after one permission prompt.
 7. **Google Docs sync**: connect, notes and images reach their Docs in order, offline catch-up, move/rename sync, ⚠/Retry, pause/reconnect, alerts.
 8. **Export and first run**: zip export with a backup reminder, and the welcome page on install.
 9. **Hardening and release**: speed and accessibility targets measured, upgrade and privacy guards, privacy policy live, store package and listing ready.
@@ -59,7 +59,7 @@ Goal: `npm run dev` builds an unpacked extension that loads. The popup sends one
 ---
 
 ## Milestone 2 — Setup and prototype spikes
-Goal: Google Cloud and the extension ID are ready, and every prototype risk in Architecture §18 (R-1…R-10) has a recorded answer. Spike code is throwaway: it lives on `spike/*` branches and is never merged. The lead writes each result (works / fallback chosen) into `PROGRESS.md` under "Spike results". M2 runs alongside M3–M6. M7 must not start until T-2.3 is recorded.
+Goal: Google Cloud and the extension ID are ready, and every prototype risk in Architecture §18 (R-1…R-10, R-18 and R-20…R-25) has a recorded answer. R-19 is not a spike; it is checked in T-9.4. Spike code is throwaway: it lives on `spike/*` branches and is never merged. The lead writes each result (works / fallback chosen) into `PROGRESS.md` under "Spike results". M2 runs alongside M3–M6. M7 must not start until T-2.3 is recorded.
 
 ### T-2.1 — Google Cloud, OAuth client and extension ID (human-in-the-loop)
 - PRD: M-36 (prerequisite), M-50 (prerequisite)
@@ -73,7 +73,7 @@ Goal: Google Cloud and the extension ID are ready, and every prototype risk in A
   2. **Ping the user** with this message, word for word:
      > I need a few values before Google sync can be built. Please create `.env.local` at the repo root (it is git-ignored) and type these in as `NAME=value` lines:
      > - **`EXTENSION_PUBLIC_KEY`**: pins the extension ID so the OAuth client matches. Get it by (1) registering at the Chrome Web Store Developer Dashboard (https://chrome.google.com/webstore/devconsole, one-time $5 fee); (2) **Add new item**, uploading the zip I built at `<path>`, and saving as a draft (don't submit); (3) opening the item's **Package** tab → **View public key**, and copying the key body as one line, without the `-----BEGIN/END PUBLIC KEY-----` lines. Also tell me the **item ID** (the 32-letter ID on that page).
-     > - **`OAUTH_CLIENT_ID`**: in Google Cloud Console (https://console.cloud.google.com): (1) create a project, e.g. "eazy-notes"; (2) **APIs & Services → Library**: enable **Google Drive API** and **Google Docs API**; (3) **OAuth consent screen**: type External, app name eazy-notes, your support email, add the scope `.../auth/drive.file`, add yourself as a test user, leave it in Testing for now; (4) **Credentials → Create credentials → OAuth client ID**, type **Chrome Extension**, paste the item ID from above; (5) copy the client ID (it ends in `.apps.googleusercontent.com`).
+     > - **`OAUTH_CLIENT_ID`**: in Google Cloud Console (https://console.cloud.google.com): (1) create a project, e.g. "eazy-notes"; (2) **APIs & Services → Library**: enable **Google Drive API** and **Google Docs API**; (3) **OAuth consent screen**: type External, app name eazy-notes, your support email, add the scope `.../auth/drive.file`, add yourself as a test user, leave it in Testing for now (Testing allows only 100 listed test users and signs them out every 7 days, which is fine for development); (4) **Credentials → Create credentials → OAuth client ID**, type **Chrome Extension**, paste the item ID from above; (5) copy the client ID (it ends in `.apps.googleusercontent.com`).
      > - **`SUPPORT_URL`**: your GitHub issues page, e.g. `https://github.com/<you>/eazy-notes/issues`.
      > - **`PRIVACY_POLICY_URL`**: leave empty for now. It's set in T-9.3 once GitHub Pages is live.
      >
@@ -84,35 +84,38 @@ Goal: Google Cloud and the extension ID are ready, and every prototype risk in A
 
 ### T-2.2 — Spike: page access, clipboard and latency
 - PRD: M-06, M-07, M-08, M-18, M-22 (speed)
-- Architecture refs: §18 R-1, R-2, R-3, R-8, R-9, R-10; §6.1; §8.3
+- Architecture refs: §18 R-1, R-2, R-3, R-8, R-9, R-10, R-18, R-20, R-21; §6.1; §6.3 "Copy fallback"; §8.3
 - Role: platform/frontend
 - Depends on: T-1.2
 - Parallel-safe with: T-2.1, T-2.3, all of M3–M6
 - Files owned: branch `spike/page` only (throwaway)
 - Steps:
   1. R-1: in Google Docs/Sheets/Slides and one canvas app, inject `execCommand('copy')` from a hotkey and read the clipboard from an offscreen document.
-  2. R-2/R-3: `action.openPopup()` from a command handler. Request optional `clipboardRead` from a popup click and check whether the popup survives the prompt.
+  2. R-2/R-3: `action.openPopup()` from a command handler, including each failure mode listed in R-2. Request optional `clipboardRead` from a popup click and check whether the popup survives the prompt.
   3. R-8: `allFrames:true` under `activeTab` on Google Docs (the `about:blank` text-event iframe) and on a page with a cross-site iframe.
-  4. R-9: time a cold and a warm SW save (hotkey to toast) with a ~150 KB SW bundle.
+  4. R-9: time a cold and a warm SW save (hotkey to toast) with a ~150 KB SW bundle, on both the normal path and the fallback path.
   5. R-10: check whether the SW receives `online`.
-  6. Report each result as works or fallback-needed, with evidence, to the lead.
-- Done when: the lead has recorded R-1, R-2, R-3, R-8, R-9 and R-10 in `PROGRESS.md`, each with the fallback picked from §18 if one is needed.
+  6. R-18: inject the toast on a Chrome PDF viewer page.
+  7. R-20: `execCommand('paste')` in the offscreen document. R-21: from the offscreen document, write `""` and arbitrary text through a `copy` event handler, and check the sentinel is always removed, including when the clipboard held an image.
+  8. Report each result as works or fallback-needed, with evidence, to the lead.
+- Done when: the lead has recorded R-1, R-2, R-3, R-8, R-9, R-10, R-18, R-20 and R-21 in `PROGRESS.md`, each with the fallback picked from §18 if one is needed. R-20 and R-21 have no fallback: if either fails, the lead stops and escalates to the user before T-6.1.
 - Commit point: none on `main`. The lead's `PROGRESS.md` update goes in their next status commit.
 
 ### T-2.3 — Spike: Google APIs from the service worker
 - PRD: M-19, M-36, M-38, M-40
-- Architecture refs: §18 R-4, R-5, R-6, R-7; §7.4; §6.4
+- Architecture refs: §18 R-4, R-5, R-6, R-7, R-22, R-23, R-24, R-25; §7.4; §6.4; §8.4
 - Role: backend/integration
 - Depends on: T-2.1
 - Parallel-safe with: T-2.2, all of M3–M6
 - Files owned: branch `spike/google` only (throwaway)
 - Steps:
   1. R-4: `fetch` Drive and Docs from the SW with a `getAuthToken` token and no host permissions.
-  2. R-5: upload a PNG, share it as `anyone/reader`, `insertInlineImage` it, then delete the file. Find the exact URI form that works.
+  2. R-5: upload a PNG, share it as `anyone/reader`, `insertInlineImage` it, then delete the file. Find the exact URI form that works, and check which source URL the Doc keeps for the image after the delete.
   3. R-6: create a named range around appended text, edit text before, inside and after it in the Doc UI, then read the range back.
   4. R-7: create a folder with `appProperties`, remove and reinstall the extension, and find the folder again with `drive.file`.
-  5. Report the results to the lead.
-- Done when: R-4…R-7 are recorded in `PROGRESS.md`. If R-5 fails, the lead stops and escalates to the user before M7 (Architecture §19: M-40 has no fallback).
+  5. R-22: check the `batchUpdate` reply includes the new revision ID. R-23: find the insert size limit for very large text. R-24: check whether a trashed Doc is still writable. R-25: POST the token revoke to `oauth2.googleapis.com` from the SW (CORS).
+  6. Report the results to the lead.
+- Done when: R-4…R-7 and R-22…R-25 are recorded in `PROGRESS.md`. If R-5 fails, the lead stops and escalates to the user before T-7.7 (Architecture §18 R-5: M-40 has no fallback).
 - Commit point: none on `main`.
 
 ---
@@ -176,12 +179,12 @@ Goal: all shared contracts exist, and a user can save selected text with the hot
 - Parallel-safe with: T-3.3, M2 tasks
 - Files owned: `src/manifest.base.json`, `src/sw/index.ts`, `src/sw/install.ts`, `src/sw/commands.ts`; stubs: `src/sw/save.ts`, `src/sw/screenshot.ts`, `src/sw/fallback.ts`; `test/unit/manifest.test.ts` (snapshot), `test/unit/sw/install.test.ts`
 - Steps:
-  1. Manifest: exactly the §9.4 permissions, optional `clipboardRead`, no host permissions, and the 4 commands: save (Ctrl/⌘+Shift+S), screenshot (Ctrl/⌘+Shift+X), switcher (Ctrl/⌘+Shift+E), `_execute_action`.
-  2. `sw/index.ts` registers **every** listener the app needs, synchronously at the top level: commands, context menu click, runtime messages, `onConnect` (`grant` port), `permissions.onAdded`, alarms, `onStartup`, `onInstalled`, `identity.onSignInChanged`, notification click. Each one calls a service function (a stub where not built yet). No other task edits this file.
-  3. `install.ts`: open/migrate the DB, create Inbox and make it active if missing, create the "Save to eazy-notes" menu (`contexts:['selection']`).
+  1. Manifest: exactly the §9.4 permissions, optional `clipboardRead`, no host permissions, and the 4 commands: `save-selection` (Ctrl/⌘+Shift+S), `screenshot` (Ctrl/⌘+Shift+X), `switch-notebook` (Ctrl/⌘+Shift+E), `_execute_action` (no default key; the user can set one).
+  2. `sw/index.ts` registers **every** listener the app needs, synchronously at the top level: commands, context menu click, runtime messages, `onConnect` (`grant` port), `permissions.onAdded`, `downloads.onChanged` (export finished), alarms, `onStartup`, `onInstalled`, `identity.onSignInChanged`, notification click. Each one calls a service function (a stub where not built yet). No other task edits this file.
+  3. `install.ts`: open/migrate the DB, create Inbox and make it active if missing. On every `onInstalled` reason, call `contextMenus.removeAll()` and then create the "Save to eazy-notes" menu (`contexts:['selection']`).
   4. `commands.ts`: route each command and menu click to its service stub.
   5. Manifest snapshot test (§15.5) and install tests (Inbox created once, active notebook set).
-- Done when: required commands pass. Loading the dev build shows the menu item only on a selection, and the snapshot test fails if a permission changes.
+- Done when: required commands pass. Loading the dev build shows the menu item only on a selection, reloading the extension raises no duplicate-menu error, and the snapshot test fails if a permission changes.
 - Commit point: one commit.
 
 ### T-3.5 — Page scripts: probe, capture, toast
@@ -194,7 +197,7 @@ Goal: all shared contracts exist, and a user can save selected text with the hot
 - Steps:
   1. `probe`: facts only per frame (focus, selection length, active tag, password, canvas-like, shadow roots). It never returns text.
   2. `capture`: selection → HTML → Turndown + GFM → `markdown`. `plain` from `toString()` or the input's `value.slice`.
-  3. `ui.toast(text, secondLine?)`: closed Shadow DOM, `adoptedStyleSheets`, `role=status`, black, bottom-right, ~2 s, fully removed with no listeners left behind.
+  3. `ui.toast(text, secondLine?)`: closed Shadow DOM, `adoptedStyleSheets`, `role=status`, black, bottom-right. The host is created empty and the text filled on the next frame (so screen readers announce it). Never takes focus. One host per page: a new toast replaces the current text, never stacks. ~2 s, then fades (no animation under `prefers-reduced-motion`), then fully removed with no listeners left behind.
   4. Each function is self-contained, so `executeScript({func})` can inject it.
   5. Unit tests (jsdom) for capture output and probe facts. Add the fixture pages.
 - Done when: required commands pass, `page/capture.js` is within its 60 KB budget, and nothing imports `sw/`, `popup/` or `shared/db*`.
@@ -230,8 +233,8 @@ Goal: the user can manage everything locally: see, search and filter notes, swit
 - Files owned: `src/popup/popup.html` (+ CSS tokens), `src/popup/main.ts`, `src/popup/views/list.ts`; stubs: `views/settings.ts`, `views/grant.ts`, `views/confirm.ts`; `src/popup/components/header.ts`, `noteRow.ts`, `statusSlot.ts`; `test/unit/popup/list.test.ts`, `test/e2e/popup-list.spec.ts`
 - Steps:
   1. `main.ts`: read and clear `popupIntent`, route to list/switcher/settings/grant/confirm (stub views), subscribe to `BroadcastChannel('db')`, send `sweep` and clear the badge on open.
-  2. List: read rows straight from IndexedDB, newest first, render 100 at a time with more on scroll. Filters active/all/failed (`listFilter` is the only popup write). In-memory search over text/title/URL, case-insensitive, debounced 100 ms.
-  3. `noteRow`: snippet, source title link (only http/https/file), relative time, ⏳/✓/⚠ icon. `header`: active notebook and waiting/failed counts.
+  2. List: read rows straight from IndexedDB, newest first, render 100 at a time with more on scroll. Filters active/all/failed, labelled "Showing: <active notebook> ▾ / All notebooks / Didn't sync" (`listFilter` is the only popup write). In-memory search over text/title/URL, case-insensitive, debounced 100 ms.
+  3. `noteRow`: snippet, source title link (only http/https/file), relative time, ⏳/✓/⚠ icon, each icon with a text label ("Synced", "Waiting to sync", "Sync failed: <reason>. Retry"). `header`: active notebook and waiting/failed counts; the failed count is a link that selects the Didn't sync filter. A ⚙ button opens Settings.
   4. Empty states with the user's actual shortcut. Light/dark via `prefers-color-scheme`, `:focus-visible`.
   5. E2E with a seeded DB: ordering, search, filters, empty states, live update after a save.
 - Done when: required commands pass, including e2e. The popup does no writes except `listFilter`.
@@ -245,7 +248,7 @@ Goal: the user can manage everything locally: see, search and filter notes, swit
 - Parallel-safe with: T-4.1, T-3.5, T-3.6
 - Files owned: `src/sw/notebooks.ts`, `test/integration/notebooks.test.ts`
 - Steps:
-  1. `setActive` (updates `lastUsedAt`), `createNotebook` (rules + unique index → `name-taken`), `renameNotebook` (Inbox guard, queues a `rename` op), `deleteNotebook` (notes → Inbox, Doc links cleared, renames dropped, Inbox made active if needed).
+  1. `setActive` (updates `lastUsedAt`), `createNotebook` (rules + unique index → `name-taken`), `renameNotebook` (Inbox guard, queues a `rename` op), `deleteNotebook` (notes → Inbox, Doc links (`docId`, `rangeName`, `contentHash`) cleared, renames dropped, Inbox made active if needed).
   2. `moveNote` (with `newNotebookName` in one message; unsynced → notebook change only; synced → add a `move` op; `same-notebook` error), `deleteNote`/`undoDelete` (5 s, `deletedOp` restored with its `seq`), `sweep`.
   3. Broadcast `{changed}` after each write and `kick()` the runner where an op was added.
   4. Integration tests for every Key rule listed above.
@@ -256,12 +259,12 @@ Goal: the user can manage everything locally: see, search and filter notes, swit
 - PRD: M-16, M-18
 - Architecture refs: §6.3 "Quick switcher", §13 Accessibility (ARIA combobox), §16 "Quick switcher = popup view"
 - Role: frontend
-- Depends on: T-4.1, T-4.2, T-2.2 (R-2 result)
+- Depends on: T-4.1, T-4.2, T-3.5, T-3.6 (toast and badge), T-2.2 (R-2 result)
 - Parallel-safe with: T-4.5
-- Files owned: `src/popup/components/notebookPicker.ts`, `src/popup/components/header.ts` (dropdown), `src/popup/main.ts` (switcher view and `{show:'switcher'}`), `src/sw/commands.ts` (switcher handler), `test/unit/popup/notebookPicker.test.ts`, `test/e2e/switcher.spec.ts`
+- Files owned: `src/popup/components/notebookPicker.ts` (`notebookPicker({current?, mode, onPick, onCreate})`), `src/popup/components/header.ts` (dropdown), `src/popup/main.ts` (switcher view and `{show:'switcher'}`), `src/sw/commands.ts` (switcher handler), `src/page/switcher.ts` (in-page R-2 fallback switcher), `test/unit/popup/notebookPicker.test.ts`, `test/unit/page/switcher.test.ts`, `test/e2e/switcher.spec.ts`
 - Steps:
-  1. A picker usable in switcher, dropdown and move modes: search box, most recently used first, full keyboard support, `Create "<typed text>"` with inline name errors.
-  2. Switcher hotkey: set `popupIntent {view:'switcher'}` and call `action.openPopup()`, or post `{show:'switcher'}` if the popup is already open. Apply the R-2 fallback if the spike needs it.
+  1. A picker usable in switcher, dropdown and move modes: search box focused on open, typing filters, most recently used first, active notebook highlighted, ↑/↓ move, Enter picks, Esc exits, `Create "<typed text>"` when nothing matches, with inline name errors. After a pick, create or Esc, a hotkey-opened switcher closes the popup; the header dropdown returns to the list.
+  2. Switcher hotkey: set `popupIntent {view:'switcher'}` and call `action.openPopup()`, or post `{show:'switcher'}` if the popup is already open. If `openPopup()` rejects, apply the R-2 fallback (Architecture §6.3 "Quick switcher", §18 R-2): the in-page switcher (`src/page/switcher.ts`) drawn top right on scriptable pages; elsewhere the "!" badge and the toast "Click the eazy-notes icon to switch notebooks".
   3. On pick, send `setActive` and toast "Now saving to X" in the tab that had focus.
   4. E2E: journey 1 (Ctrl+Shift+E → type "rea" → Enter), create-from-switcher, keyboard only, page selection kept.
 - Done when: required commands pass, including e2e, and the axe scan of the picker has no violations.
@@ -275,8 +278,8 @@ Goal: the user can manage everything locally: see, search and filter notes, swit
 - Parallel-safe with: T-4.5
 - Files owned: `src/popup/components/noteRow.ts`, `src/popup/components/statusSlot.ts`, `test/e2e/note-actions.spec.ts`
 - Steps:
-  1. "Move to…" on a row opens the picker in move mode with the current notebook disabled. Show "Moved to X notes".
-  2. Delete with a 5 s Undo in the status slot. Synced notes show "Deleted here. Still in Google Docs."
+  1. "Move to…" on a row opens the picker in move mode (same keys as the switcher; Esc cancels) with the current notebook shown `aria-disabled` and labelled "current". Show "Moved to X notes".
+  2. Delete with a 5 s Undo in the status slot (`role=status`, Undo reachable by Tab). Unsynced notes show "Deleted."; synced notes show "Deleted here. Still in Google Docs." If the note's op was running, the text switches to the synced one once the note turns synced.
   3. Disable controls while waiting for a reply and show reply errors inline.
   4. E2E: journey 5 (local part), delete + undo, undo after 5 s rejected.
 - Done when: required commands pass, including e2e.
@@ -290,9 +293,9 @@ Goal: the user can manage everything locally: see, search and filter notes, swit
 - Parallel-safe with: T-4.3, T-4.4
 - Files owned: `src/popup/views/settings.ts`, `src/popup/views/confirm.ts`; stubs: `src/popup/components/googleSection.ts`, `fallbackSwitch.ts`, `exportSection.ts` (reused by Welcome, §4.1); `test/e2e/settings.spec.ts`
 - Steps:
-  1. Settings layout with sections Google / Notebooks / Shortcuts / Copy fallback / Export / About. Google, fallback and export render from the three component stubs so later tasks fill them without touching `settings.ts`.
-  2. Notebooks: rename inline (inline name errors), delete through the confirm view. Inbox has no rename/delete.
-  3. Shortcuts: all 4 from `commands.getAll()`, each with **Change** → `chrome://extensions/shortcuts`, and "not set" text when one is taken by another add-on.
+  1. Settings layout, opened from the ⚙ button in the list header with Back to return, with sections Google / Notebooks / Shortcuts / Copy fallback / Export / About. Google, fallback and export render from the three component stubs so later tasks fill them without touching `settings.ts`.
+  2. Notebooks: rename inline (inline name errors), delete through the confirm view (Delete / Cancel buttons). Inbox has no rename/delete.
+  3. Shortcuts: all 4 from `commands.getAll()`, re-read every time the popup opens, each with **Change** → `chrome://extensions/shortcuts`, and "not set" text when one is taken by another add-on.
   4. About: one-way sync line, uninstall warning, support link, privacy link, version, **Copy debug info** (calls `getDebugInfo`).
   5. E2E: rename, rename duplicate error, delete via confirm, shortcuts listed.
 - Done when: required commands pass, including e2e.
@@ -311,7 +314,7 @@ Goal: Ctrl+Shift+X → drag → an exact crop is saved as an image note with a t
 - Parallel-safe with: T-5.2, M4 tasks, M6 tasks
 - Files owned: `src/page/ui.ts` (adds `overlay`), `src/sw/screenshot.ts`, `test/unit/sw/screenshot.test.ts`, `test/e2e/screenshot.spec.ts`
 - Steps:
-  1. Overlay: dim the page, block scroll and clicks, drag a rectangle, Esc cancels, < 5×5 cancels. Return `{rect, innerWidth}`, remove itself and wait 2 animation frames.
+  1. Overlay: first remove any eazy-notes toast (so it isn't captured), then a full-viewport fixed layer that dims the page with a crosshair cursor, blocks wheel, keys (except Esc) and pointer events, and lets the user drag a rectangle. Esc and < 5×5 cancel silently (no toast). Return `{rect, innerWidth}`, remove itself and wait 2 animation frames.
   2. SW: `captureVisibleTab` → crop with `OffscreenCanvas` using `crop.ts` → PNG plus a ~240 px thumbnail → one transaction (note + image + thumb + op) → toast.
   3. Chrome capture-rate error → "Too fast, try again". Restricted page → badge.
   4. E2E: pixel-exact crop at 100% and 150% zoom, no dimming in the image, Esc and tiny drag cancel, page unchanged afterwards.
@@ -335,18 +338,18 @@ Goal: Ctrl+Shift+X → drag → an exact crop is saved as an image note with a t
 ---
 
 ## Milestone 6 — Copy fallback
-Goal: one-key saves in Google Docs and canvas apps, Ctrl+C plus the key in PDFs and cross-site frames, a single clipboard permission prompt, and repeat saves refused.
+Goal: one-key saves in Google Docs and canvas apps, Ctrl+C (⌘C on Mac) plus the key in PDFs and cross-site frames, a single clipboard permission prompt, and repeat saves refused.
 
 ### T-6.1 — Offscreen document and clipboard
 - PRD: M-06 (clipboard I/O), clipboard restore Key rule
 - Architecture refs: §4.2 Offscreen, §7.3 SW → offscreen, §16 "Offscreen document"
 - Role: platform
-- Depends on: T-3.4
+- Depends on: T-3.4, T-2.2 (R-20, R-21 results)
 - Parallel-safe with: M4, M5 tasks
 - Files owned: `src/offscreen/offscreen.html`, `src/offscreen/main.ts`, `src/offscreen/clipboard.ts`, `src/sw/offscreenHost.ts`, `test/unit/offscreen/*.test.ts`
 - Steps:
-  1. `ensureOffscreen()` (single document, checked with `runtime.getContexts`). Request/response over runtime messages with `target:'offscreen'`. The offscreen side accepts messages only from the SW.
-  2. `clipboardRead`/`clipboardWrite` via a hidden textarea. Previous text is held for one request only.
+  1. `ensureOffscreen()` (single document, created with reasons `[CLIPBOARD, BLOBS]`, guarded by a module-level promise plus `runtime.getContexts`). Request/response over runtime messages with `target:'offscreen'`. The offscreen side accepts messages only from the SW.
+  2. `clipboardRead` via a hidden textarea; `clipboardWrite` via a `copy` event handler fired by `execCommand('copy')`, so any string, including `""`, can be written (Architecture §6.3 "Copy fallback"; R-20, R-21 results). Previous text is held for one request only.
   3. Close after 60 s idle.
   4. Unit tests for the router, sender check and idle close.
 - Done when: required commands pass, and the clipboard is touched only on a SW request.
@@ -356,16 +359,16 @@ Goal: one-key saves in Google Docs and canvas apps, Ctrl+C plus the key in PDFs 
 - PRD: M-02 (frames/PDF via right-click), M-06, M-07, M-09, M-22 (first words in toast)
 - Architecture refs: §6.1 step 4, §6.3 "Copy fallback", §5.4 `lastFallbackHash`, §10.2 Capture
 - Role: backend (SW)
-- Depends on: T-6.1, T-3.6, T-2.2 (R-1, R-8 results)
+- Depends on: T-6.1, T-3.6, T-2.2 (R-1, R-8, R-21 results)
 - Parallel-safe with: M4, M5 tasks
 - Files owned: `src/sw/fallback.ts`, `src/sw/save.ts` (calls fallback), `src/page/capture.ts` (adds `copy()`), `test/unit/sw/fallback.test.ts`, `test/integration/fallback.test.ts`
 - Steps:
-  1. Mode A: save the clipboard → `capture.copy()` in the page → read → restore the previous text (not images).
-  2. Mode B: read what the user copied with Ctrl+C.
-  3. Refuse a repeat using a SHA-256 match on `lastFallbackHash` → "Press Ctrl+C first, or right-click → Save to eazy-notes".
-  4. If `clipboardRead` isn't granted → store `pendingSave` + `popupIntent {view:'grant'}`, toast "One-time setup needed", `openPopup()` (finished by T-6.3).
+  1. Mode A (Architecture §6.3 "Copy fallback"): save the clipboard (`""` if it held an image or nothing) → write a random sentinel → `capture.copy()` in the page → read → always restore the previous text, also when the read gave the sentinel. Sentinel still there → the page didn't copy → "Press <copy key> first, or right-click → Save to eazy-notes".
+  2. Mode B: read what the user copied with <copy key>. Empty → the same "Press <copy key> first…" toast.
+  3. Mode B only: refuse a repeat using a SHA-256 match on `lastFallbackHash` → "Press <copy key> first, or right-click → Save to eazy-notes". <copy key> is the platform key (Ctrl+C, or ⌘C on Mac). In both modes, trimmed text that is empty → "Nothing selected".
+  4. If `clipboardRead` isn't granted → store `pendingSave` + `popupIntent {view:'grant'}`, toast "One-time setup needed", `openPopup()` (finished by T-6.3). If `openPopup()` rejects → toast "Click the eazy-notes icon to finish setup" (the grant intent stays valid 60 s).
   5. Start the offscreen document in parallel with the probe when a fallback is likely. Toast shows the first words. Apply the per-site fallback from R-1 if needed.
-- Done when: required commands pass. Clipboard-handling tests (§15.5) cover restore, repeat refusal and no read without a hotkey.
+- Done when: required commands pass. Clipboard-handling tests (§15.5) cover restore (including `""` after an image), the sentinel (page didn't copy, sentinel never left on the clipboard), repeat refusal, the platform copy key in the toast, and no read without a hotkey.
 - Commit point: one commit.
 
 ### T-6.3 — Clipboard permission hand-off
@@ -376,7 +379,7 @@ Goal: one-key saves in Google Docs and canvas apps, Ctrl+C plus the key in PDFs 
 - Parallel-safe with: M5 tasks
 - Files owned: `src/popup/views/grant.ts`, `src/popup/components/fallbackSwitch.ts`, `src/sw/fallback.ts` (port + `onAdded`), `test/integration/grant.test.ts`, `test/e2e/grant.spec.ts`
 - Steps:
-  1. Grant view: short explanation, **Allow** (posts `requesting` on the `grant` port, then `permissions.request` in the same click), **Not now**.
+  1. Grant view: short explanation, **Allow** (posts `requesting` on the `grant` port, then `permissions.request` in the same click), **Not now**. Allow or Not now closes the popup; the Not now and expiry toasts go to `pendingSave.tabId`.
   2. SW: on `onAdded`, if `pendingSave` is < 60 s old and its tab is still active, finish the save. Handle port closed before/after `requesting` and expiry as in §8.3.
   3. Settings switch requests/removes the permission and mirrors `fallbackEnabled`.
   4. Tests for each §8.3 branch, plus e2e of the switch.
@@ -427,7 +430,7 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
 - Files owned: `src/sw/google/buildAppend.ts`, `src/sw/google/buildRemove.ts`, and their tests
 - Steps:
   1. `buildAppend(state, content, rangeName)`: insert text or inline image as its own paragraph with a blank line after it, reset styles so the user's last paragraph style is untouched, and add a named range covering exactly the note. Return the 80% size flag.
-  2. `buildRemove(range, body)`: delete the note and its separator, keeping the final newline.
+  2. `buildRemove(range, body)`: delete the note and its separator, keeping the final newline, with `deleteNamedRange` in the same batch.
   3. Table tests from §15.1 (three appends from each start state, emoji, control characters).
 - Done when: required commands pass, and the §15.1 cases all pass.
 - Commit point: one commit.
@@ -436,14 +439,14 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
 - PRD: M-33 (Google section), M-36, M-43, M-45
 - Architecture refs: §8.1, §8.2, §8.4, §9.2
 - Role: full-stack
-- Depends on: T-7.1, T-7.5, T-4.5, T-2.1
+- Depends on: T-7.1, T-7.5, T-4.5, T-2.1, T-2.3 (R-25 result)
 - Parallel-safe with: T-7.6
 - Files owned: `src/sw/google/auth.ts`, `src/popup/components/googleSection.ts`, `test/integration/auth.test.ts`, `test/e2e/google-connect.spec.ts`
 - Steps:
-  1. Connect: interactive token, `drive.file` scope check, `about.get`; a different `permissionId` clears folder/Doc IDs and `docCache`. Set `google` state and broadcast. Errors from §8.1.
+  1. Connect: interactive token, `drive.file` scope check, `about.get`; a different `permissionId` clears folder/Doc IDs and `docCache`. Find or create the eazy-notes folder (`ensureFolder()`) right away, so "Open Drive folder" works straight after connecting, then kick sync. Set `google` state and broadcast. Errors from §8.1.
   2. Account check on startup, sign-in change and once per run. A mismatch pauses with the "different Google account" message.
   3. Disconnect: wait for the running op → clean `pendingDriveFiles` → revoke (failure ignored) → clear cached tokens → disconnected. Local data untouched.
-  4. Google section: Connect / Disconnect / Reconnect, email, states.
+  4. Google section: Connect / Disconnect / Reconnect, email, states, and an "Open Drive folder" link.
   5. Tests with the fake. E2E connect/disconnect with the fake via request interception.
 - Done when: required commands pass, including e2e. Tokens are never stored or logged.
 - Commit point: one commit.
@@ -501,7 +504,7 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
 - Parallel-safe with: T-7.9, T-7.10
 - Files owned: `src/sw/sync/ops.ts` (move, rename), `test/integration/moveRename.test.ts`
 - Steps:
-  1. Move: find the named range in the old Doc. Remove it with `buildRemove` only if `contentHash` still matches, then append to the new Doc.
+  1. Move: find the named range in the old Doc. Remove it with `buildRemove` only if `contentHash` still matches and update `docCache`, then append to the new Doc.
   2. Rename: rename the notebook's Doc if it has one, otherwise no-op.
   3. Tests: synced / unsynced / in-flight append / source edited / source deleted / rename with and without a Doc.
 - Done when: required commands pass, and every §15.2 Move case passes.
@@ -511,13 +514,13 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
 - PRD: M-29, M-30, M-42, M-44, M-46 (banner), M-47 (banner)
 - Architecture refs: §10.2 "User sees", §11 "What the user sees", §5.3 `notices`
 - Role: frontend + SW
-- Depends on: T-7.6, T-4.4, T-5.2 (both edit `noteRow.ts`)
+- Depends on: T-7.6, T-7.4 (Connect), T-4.4, T-5.2 (both edit `noteRow.ts`)
 - Parallel-safe with: T-7.7, T-7.8, T-7.10
 - Files owned: `src/popup/components/header.ts` (sync states), `src/popup/components/noteRow.ts` (⚠ + Retry), `src/popup/views/list.ts` (notices banners), `src/sw/sync/runner.ts` (`retryNote`, `retryNow`), `test/e2e/sync-status.spec.ts`
 - Steps:
-  1. Header: Syncing N / Offline · N waiting / Reconnect Google / Drive full + **Retry now**, "Open X in Google Docs" and "Open Drive folder" links.
+  1. Header: state and counts shown together (e.g. "Offline · 3 waiting · 1 didn't sync"): Not connected · N will sync when you connect + **Connect** / Connecting to Google… / Syncing N… / Offline · N waiting + **Retry now** / Reconnect Google + the reason + **Reconnect** / Drive full + **Retry now**; "· N didn't sync" appended when failed > 0, and clicking it selects the Didn't sync filter. "Open X in Google Docs" (hidden until the notebook has a `docId`) and "Open Drive folder" links.
   2. Row ⚠ with the reason text and **Retry**, which re-adds the op with a new `seq`.
-  3. One-time banners for Doc recreated, Doc almost full, and org blocks sharing.
+  3. One-time, dismissible banners for Doc recreated, Doc almost full, and org blocks sharing.
   4. E2E with the fake: journey 4 shows ⏳ → ✓, ⚠ → Retry → ✓.
 - Done when: required commands pass, including e2e.
 - Commit point: one commit.
@@ -530,7 +533,7 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
 - Parallel-safe with: T-7.7, T-7.8, T-7.9
 - Files owned: `src/sw/alerts.ts`, `test/integration/alerts.test.ts`
 - Steps:
-  1. On a transition to ⚠ or into driveFull: `chrome.notifications` ("eazy-notes: <message>", ids `sync-failed`/`drive-full`), a "!" badge, and set `pendingAlerts`. Never for transient errors. Clicking the notification opens the popup or list.
+  1. On a transition to ⚠ or into driveFull: `chrome.notifications` (title "eazy-notes", message from `copy.ts` with no "eazy-notes:" prefix, ids `sync-failed`/`drive-full`), a "!" badge, and set `pendingAlerts`. Never for transient errors. One notification per kind: the same id replaces the previous one, and `drive-full` is cleared when the pause ends (Architecture §14). Clicking the notification opens the popup or list.
   2. `getDebugInfo`: versions, OS, Google status, queue counts, pause reason, `errorLog`, schema version. Never content, titles, URLs or tokens.
   3. Tests from §15.2 "Sync alerts", plus a debug-info test asserting no content leaks.
 - Done when: required commands pass, and the PRD Done-means alert line is covered by a test.
@@ -549,11 +552,11 @@ Goal: a one-zip export with the backup reminder, and a welcome page that teaches
 - Parallel-safe with: T-8.2
 - Files owned: `package.json` (adds fflate), `src/offscreen/export.ts`, `src/offscreen/main.ts` (route `buildExport`/`revoke`), `src/sw/offscreenHost.ts` (export + download), `src/popup/components/exportSection.ts`, `test/unit/offscreen/export.test.ts`, `test/e2e/export.spec.ts`
 - Steps:
-  1. Markdown builder: grouped by notebook, then source page, in time order, with title, address and date per page. Images go in `images/<note-id>.png`.
-  2. Store-only zip with fflate, blob URL, `downloads.download` to `eazy-notes/eazy-notes-<name>-YYYY-MM-DD.zip`, revoke on completion. Set `lastExportAt` only for all-notebooks exports.
+  1. Markdown builder: grouped by notebook, then source page, in time order, with title, address and date per page. A note's stored `markdown` is used as-is when present; otherwise its plain text is Markdown-escaped. Only http/https links are kept. Images go in `images/<note-id>.png`, linked from `notes.md` by relative path.
+  2. Store-only zip with fflate, blob URL, `downloads.download` to `eazy-notes/eazy-notes-<name>-YYYY-MM-DD.zip` (`<name>` made safe per Architecture §6.3 "Export"). The offscreen document stays open until the SW reports the download finished; revoke on `downloads.onChanged` complete or interrupted. Set `lastExportAt` only for all-notebooks exports.
   3. Export section: one/all notebooks, plus "Last backup: N days ago / Never" with **Export now**, highlighted after 7 days and shown when Google isn't connected.
   4. E2E: unzip and check `notes.md` and every image.
-- Done when: required commands pass, including e2e. The `fflate` code is not in `sw.js` (budget holds).
+- Done when: required commands pass, including e2e. The `fflate` code is not in `sw.js` (budget holds). The blob URL is revoked on both complete and interrupted downloads, and the offscreen document is not idle-closed mid-export.
 - Commit point: one commit.
 
 ### T-8.2 — Welcome page
@@ -564,7 +567,7 @@ Goal: a one-zip export with the backup reminder, and a welcome page that teaches
 - Parallel-safe with: T-8.1
 - Files owned: `src/welcome/welcome.html`, `src/welcome/welcome.ts`, `src/sw/install.ts` (open on install), `test/e2e/welcome.spec.ts`
 - Steps:
-  1. The 3 shortcuts with actual keys, plus a note and link when one couldn't be set. How notebooks work, a pin-to-toolbar hint, the uninstall warning.
+  1. The 3 shortcuts with actual keys and an always-present "Change shortcuts" link to `chrome://extensions/shortcuts`; a shortcut that couldn't be set is highlighted with a warning. How notebooks work, a pin-to-toolbar hint shown only while `action.getUserSettings().isOnToolbar` is false, the uninstall warning.
   2. Reuse `googleSection` and `fallbackSwitch`.
   3. Open the tab only on `reason === 'install'`.
   4. E2E: page opens on install and all elements are present. Axe scan.
@@ -584,7 +587,7 @@ Goal: the speed, accessibility, durability and privacy targets are proven by tes
 - Parallel-safe with: T-9.2, T-9.3
 - Files owned: `test/e2e/perf.spec.ts`, `test/e2e/a11y.spec.ts`, `test/fixtures/seed.ts`, `package.json` (adds `@axe-core/playwright`)
 - Steps:
-  1. Save latency, cold and warm: < 200 ms normal, < 300 ms fallback.
+  1. Save latency, cold and warm: < 200 ms normal, < 300 ms fallback; the note shows in an open popup within 200 ms (PRD Key rules: Speed).
   2. Popup opens < 300 ms with 5,000 text notes and 500 images seeded.
   3. Axe scan of list, picker, settings, grant, confirm and welcome, in light and dark.
   4. If a target fails, report the number and the likely cause to the lead. Fixing it is a new task.
@@ -613,23 +616,23 @@ Goal: the speed, accessibility, durability and privacy targets are proven by tes
 - Parallel-safe with: T-9.1, T-9.2
 - Files owned: `site/index.md`, `site/privacy.md`, `.github/workflows/pages.yml`
 - Steps:
-  1. Policy: what's stored locally, what goes to Google and when, nothing else anywhere, temporary screenshot links, incognito, how to delete data (uninstall), Google API "Limited Use" statement, support link.
+  1. Policy: what's stored locally, what goes to Google and when, nothing else anywhere, temporary screenshot links (the Doc keeps the dead temporary image URL), a restored clipboard comes back as plain text, incognito, how to delete data (uninstall, then delete the Docs and folder in Drive), the Google API "Limited Use" statement (data from Google APIs is used only to provide the feature, never sold or used for ads), support link.
   2. GitHub Pages deploy from `site/` on push to `main`.
-  3. **Ping the user**: "Enable GitHub Pages for this repo (Settings → Pages → Source: GitHub Actions). When the page is live, add `PRIVACY_POLICY_URL=<the page URL>` to `.env.local`. Then verify the domain in Google Search Console (https://search.google.com/search-console) so it can be used on the OAuth consent screen."
+  3. **Ping the user**: "Enable GitHub Pages for this repo (Settings → Pages → Source: GitHub Actions). When the page is live, add `PRIVACY_POLICY_URL=<the page URL>` to `.env.local`. Then verify the domain in Google Search Console (https://search.google.com/search-console) so it can be used on the OAuth consent screen. If Google won't accept the github.io domain, buy a cheap custom domain (~$10/yr) and point the page at it."
 - Done when: the workflow runs green, the page is reachable, and a store build includes the URL.
 - Commit point: one commit.
 
 ### T-9.4 — Store package and listing (human-in-the-loop)
 - PRD: M-50, M-51; Done means (live on the Web Store after brand verification)
-- Architecture refs: §9.4, §12.3, §18 R-14
+- Architecture refs: §9.4, §12.3, §18 R-14, R-19
 - Role: lead
 - Depends on: T-9.1, T-9.2, T-9.3
 - Parallel-safe with: none
 - Files owned: `scripts/zip.ts`, `package.json` (`release` script)
 - Steps:
   1. `npm run release` → check + test + store build → `dist/store.zip`.
-  2. Write the listing text in the hand-off message: name, short and long descriptions, the reason for each §9.4 permission, data-use answers matching `site/privacy.md`, support URL. Produce at least 1 screenshot from a Playwright run.
-  3. **Ping the user** with the manual steps: (a) OAuth consent screen → add the privacy URL → **Publish app** (In production) → submit **brand verification** (app name, logo, home and privacy URLs; this can take days); (b) in the Web Store dashboard, upload `dist/store.zip` to the draft item, paste the listing text, permission reasons and data-use form, add screenshots, and submit after brand verification passes; (c) run the §15.4 manual checklist on `dist/store/` with a real Google account.
+  2. Write the listing text in the hand-off message: name, short and long descriptions, the reason for each §9.4 permission, data-use answers matching `site/privacy.md`, support URL. Produce at least 1 screenshot at 1280x800 from a Playwright run, and the 128 px listing icon.
+  3. **Ping the user** with the manual steps: (a) OAuth consent screen → add the privacy URL → **Publish app** (In production) → submit **brand verification** (app name, logo, home and privacy URLs; this can take days). Plan for a longer review in case `drive.file` is not accepted without a security audit (R-19); (b) in the Web Store dashboard, upload `dist/store.zip` to the draft item, paste the listing text, permission reasons and data-use form, add screenshots, and submit after brand verification passes; (c) run the §15.4 manual checklist on `dist/store/` with a real Google account.
 - Done when: `npm run release` produces the zip, the listing text is delivered, and the user confirms submission.
 - Commit point: one commit (release script). Listing text lives in the hand-off, not the repo.
 
@@ -702,8 +705,8 @@ Goal: the speed, accessibility, durability and privacy targets are proven by tes
 | Task(s) | Risk | De-risking |
 |---|---|---|
 | T-7.7 (M-40) | Docs may not accept a briefly shared Drive URL for `insertInlineImage` (R-5). There is no fallback without a server. | Spike T-2.3 first. Block T-7.7 on its result, and escalate to the user if it fails. |
-| T-6.2, T-6.3 (M-06–M-08) | `execCommand('copy')` in Docs/canvas apps, `openPopup` from a hotkey, and the `clipboardRead` prompt may not behave as designed (R-1–R-3, R-8). | Spike T-2.2 first, and build only the fallback paths it picks. |
-| T-4.3 (M-18) | `action.openPopup()` may be unreliable from a command (R-2). | Build behind the R-2 result. The fallback is in-page on scriptable pages plus the "click the icon" toast. |
+| T-6.1, T-6.2, T-6.3 (M-06–M-08) | `execCommand('copy')` in Docs/canvas apps, `openPopup` from a hotkey, the `clipboardRead` prompt, and offscreen paste and sentinel writes may not behave as designed (R-1–R-3, R-8, R-20, R-21). | Spike T-2.2 first, and build only the fallback paths it picks. |
+| T-4.3 (M-18) | `action.openPopup()` may be unreliable from a command (R-2). | Build behind the R-2 result. The fallback is the in-page switcher drawn top right on scriptable pages; elsewhere the "!" badge and the toast "Click the eazy-notes icon to switch notebooks". |
 | T-7.6 | The runner is the most complex code: ordering, limits, kills, lost replies, conflicts. | Pure classifier (T-7.2) and builders (T-7.3) first, a full Google fake (T-7.1) before the runner, split into two commits, and §15.2 tests written first. |
 | T-7.8 | Named ranges may not survive edits (R-6). | Spike result decides. The fallback is that moves only append. |
 | T-3.6, T-9.1 | A cold SW start may break the 200 ms budget (R-9). | Measure in T-2.2. Keep Turndown/fflate out of `sw.js` (budgets enforced from T-1.1). Re-measure in T-9.1. |
