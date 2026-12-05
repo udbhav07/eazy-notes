@@ -7,11 +7,12 @@
     "dev": "node scripts/build.ts --watch",
     "check": "tsc --noEmit && eslint . && prettier --check --no-error-on-unmatched-pattern \"{src,scripts,test}/**/*.{ts,js,json,html,css}\" \"*.{ts,js}\" package.json tsconfig.json .prettierrc \".github/**/*.yml\"",
     "test": "vitest run",
-    "e2e": "playwright test",
+    "e2e": "node scripts/build.ts && playwright test",
     "build": "node scripts/build.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.2",
     "@types/chrome": "0.3.10",
     "@types/node": "26.6.11",
     "esbuild": "0.28.2",

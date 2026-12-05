@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "eazy-notes",
+  "version": "0.1.0",
+  "minimum_chrome_version": "127",
+  "background": { "service_worker": "sw.js" },
+  "action": { "default_popup": "popup.html" }
+}
