@@ -3,14 +3,14 @@
 Live status log. Read this first. Only the lead edits this file; teammates report to the lead and never write here (see `CLAUDE.md` § Team). The lead updates it after every committed task, blocker and decision, and commits it in batches: at the end of each milestone, or when a blocker or decision needs to be on record. Requirements and design stay in [PRD.md](PRD.md) and [ARCHITECTURE.md](ARCHITECTURE.md); refer to them by ID here.
 
 ## Current status
-- Milestone: 2 — Setup and prototype spikes (in progress)
+- Milestone: 2 — Setup and prototype spikes (done, waiting for the user's review)
 - Last updated: 2026-12-06
-- Summary: M1 done. M2: T-2.1 done (dev ID matches the store item, OAuth client set); T-2.3 all risks work; T-2.2 done except R-1 on Google Docs/Sheets/Slides, waiting on the user's manual check. Spike decisions carried to the docs.
+- Summary: M1 and M2 done. T-2.1: dev ID matches the store item, OAuth client set. T-2.2 and T-2.3: every risk works or uses its §18 fallback (R-10); R-5, R-20, R-21 pass, so nothing is escalated. Five spike decisions carried to the docs.
 
 ## Active work
 | Task ID | Owner (agent name) | Started | Notes |
 |---|---|---|---|
-| T-2.2 | spike-page | 2026-12-06 | worktree ../eazy-notes-spike-page, branch spike/page (restarted after an interrupted run) |
+| — | — | — | — |
 
 ## Task board
 
@@ -20,7 +20,7 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 
 ### M2 — Setup and prototype spikes
 - [x] T-2.1 — Google Cloud, OAuth client and extension ID (human-in-the-loop) (no repo changes; dev build ID = store item ID, oauth2.client_id set, 2026-12-06)
-- [~] T-2.2 — Spike: page access, clipboard and latency
+- [x] T-2.2 — Spike: page access, clipboard and latency (spike, no commit; results recorded 2026-12-06)
 - [x] T-2.3 — Spike: Google APIs from the service worker (spike, no commit; results recorded 2026-12-06)
 
 ### M3 — Contracts and local text save
@@ -76,7 +76,7 @@ Required by IMPLEMENTATION-PLAN M2 (Architecture §18). A fallback listed in §1
 
 | Risk | Result (works / fallback chosen) | Task | Date |
 |---|---|---|---|
-| R-1 | canvas apps work (excalidraw, Docs-like about:blank fixture; 109 ms). Google Docs/Sheets/Slides: pending the user's manual check | T-2.2 | 2026-12-06 |
+| R-1 | works: canvas apps (excalidraw, Docs-like about:blank fixture; 109 ms) and, by the user's manual check in Chrome 154, Google Docs, Sheets and Slides ("saved" toast in all three) | T-2.2 | 2026-12-06 |
 | R-2 | works (command handler and no-gesture both open it on Chromium 159). Rejects when the popup is already open or the window is unfocused/minimized, so the getContexts check (§6.3) and the §18 fallback are needed on rejection | T-2.2 | 2026-12-06 |
 | R-3 | works via §8.3: the prompt closes the popup (it does not survive); Allow fires `permissions.onAdded`, Deny fires nothing (expiry timeout is the only signal). No fallback | T-2.2 | 2026-12-06 |
 | R-4 | works: Drive about/create/upload and Docs batchUpdate all 200 from the SW with no host permissions | T-2.3 | 2026-12-06 |
@@ -121,5 +121,4 @@ Anything built differently from PRD.md or ARCHITECTURE.md, and why. Each one nee
 | — | — | — | — | — | — |
 
 ## Next up
-1. T-2.2 / T-2.3 results recorded under Spike results
-2. T-3.1 — Shared contracts and message router (after T-1.2)
+1. T-3.1 — Shared contracts and message router (after T-1.2)
