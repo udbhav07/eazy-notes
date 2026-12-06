@@ -195,7 +195,7 @@ Goal: all shared contracts exist, and a user can save selected text with the hot
 - Parallel-safe with: T-3.2, T-3.3, T-3.4
 - Files owned: `package.json` (adds Turndown + GFM plugin), `src/page/probe.ts`, `src/page/capture.ts`, `src/page/ui.ts` (toast only), `test/unit/page/*.test.ts`, `test/e2e/fixtures/pages/*.html` (normal, text box, password, iframe, strict-CSP)
 - Steps:
-  1. `probe`: facts only per frame (focus, selection length, active tag, password, canvas-like, shadow roots). It never returns text.
+  1. `probe`: facts only per frame (focus, selection length, active tag, password, canvas-like, PDF content type, shadow roots; §6.1 step 3). It never returns text.
   2. `capture`: selection → HTML → Turndown + GFM → `markdown`. `plain` from `toString()` or the input's `value.slice`.
   3. `ui.toast(text, secondLine?)`: closed Shadow DOM, `adoptedStyleSheets`, `role=status`, black, bottom-right. The host is created empty and the text filled on the next frame (so screen readers announce it). Never takes focus. One host per page: a new toast replaces the current text, never stacks. ~2 s, then fades (no animation under `prefers-reduced-motion`), then fully removed with no listeners left behind.
   4. Each function is self-contained, so `executeScript({func})` can inject it.
@@ -211,7 +211,7 @@ Goal: all shared contracts exist, and a user can save selected text with the hot
 - Parallel-safe with: M2 tasks
 - Files owned: `src/sw/save.ts`, `src/sw/badge.ts`, `test/unit/sw/save.test.ts`, `test/e2e/save.spec.ts`
 - Steps:
-  1. Pure `decide()` (§6.1 step 4) with a table test. The fallback branches return a `setup-needed`/fallback outcome that T-6.2 handles.
+  1. Pure `decide()` (§6.1 step 4, rules in that order) with a table test, including Docs (focused child frame despite the top frame's `IFRAME` tag), a cross-site frame and a PDF page. The fallback branches return a `setup-needed`/fallback outcome that T-6.2 handles.
   2. Pipeline: restricted check → probe → decide → capture → sanitize → resolve the active notebook (missing → Inbox) → one transaction (note `pending` + append op) → toast with any `pendingAlerts` second line, then clear it → broadcast `{changed}` → `kick()` the runner stub without awaiting it.
   3. Right-click uses the same pipeline, falling back to `info.selectionText` when capture can't run.
   4. `badge.ts`: ✓ / ! for 2 s where no toast is possible.
@@ -417,7 +417,8 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
   1. Pure function: error + op counters + now → success / transient / per-note permanent / global pause / recreate.
   2. Attempt (8), 24 h and kill (5) limits. Offline doesn't count, timeouts do.
   3. Backoff schedule and 429 handling.
-  4. Table test with one row per line of §10.2/§10.3.
+  4. Docs `batchUpdate` 400 replies per §10.2: `FAILED_PRECONDITION` on an insert → per-note permanent "request too large"; "does not match the latest revision" → revision conflict.
+  5. Table test with one row per line of §10.2/§10.3.
 - Done when: required commands pass, and every row of §10.2/§10.3 has a test row.
 - Commit point: one commit.
 
@@ -476,7 +477,7 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
 - Steps:
   1. Single-flight `kick()` with a rerun flag. At the start of each run: clean up `pendingDriveFiles`, then account check.
   2. Head = lowest `seq` in ready/waiting/running. Missing note → drop, deleted note → park. Persist `running` before any network call. Count kills on restart. Schedule `chrome.alarms` at `nextAt`. Drive-full recheck every 30 min.
-  3. Text append (§6.4): ensure folder/Doc, cached end state with revision check, lost-reply check through the named range, build + `batchUpdate`, up to 3 rebuilds on conflict, update note + op + `docCache` in one transaction, 80% notice, notebook changed mid-write → add a move op. Recreate a trashed Doc/folder and add a notice.
+  3. Text append (§6.4): ensure folder/Doc, cached end state with revision check, lost-reply check through the named range, build + `batchUpdate`, up to 3 rebuilds on a revision conflict (§10.2), update note + op + `docCache` in one transaction, 80% notice, notebook changed mid-write → add a move op. Recreate a trashed Doc/folder and add a notice.
   4. Write `errorLog` entries and call the `alerts.ts` stubs on transitions to ⚠/driveFull. Broadcast changes.
   5. Integration tests from §15.2: ordering, transient holds the head, permanent moves on, limits, killed op, park/drop, global pause, Drive full, lost reply without a duplicate, conflict ×3, offline journey 4 (5 notes reach the Doc in order).
 - Done when: required commands pass, and every §15.2 runner case passes.
@@ -491,7 +492,7 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
 - Files owned: `src/sw/sync/ops.ts` (image append), `test/integration/appendImage.test.ts`
 - Steps:
   1. `generateIds` → add to `pendingDriveFiles` → upload a scaled copy (≤ 2× Doc width, ≤ 25 MP; original untouched) → share → `insertInlineImage` + named range sized from `imageWidthCss` → delete the file → remove the record.
-  2. Use the URI form confirmed in R-5.
+  2. Use the image URI in §6.4 (R-5 result), never the `?alt=media` URL.
   3. Tests: normal flow, crash after upload → cleanup on the next run, org blocks sharing → per-note ⚠.
 - Done when: required commands pass. No test leaves a shared file in the fake after the next run.
 - Commit point: one commit.
@@ -698,13 +699,13 @@ Goal: the speed, accessibility, durability and privacy targets are proven by tes
 
 **Gaps:** none in code. These depend on the user, not on an agent:
 - M-50 and the final "Done means" line (live on the Web Store after brand verification) need the user's accounts and Google's review time (T-2.1, T-9.4).
-- M-40 depends on spike R-5, which has no fallback. If it fails, the lead escalates before T-7.7.
+- M-40 depended on spike R-5, which has no fallback; R-5 passed in T-2.3.
 
 ## Risks
 
 | Task(s) | Risk | De-risking |
 |---|---|---|
-| T-7.7 (M-40) | Docs may not accept a briefly shared Drive URL for `insertInlineImage` (R-5). There is no fallback without a server. | Spike T-2.3 first. Block T-7.7 on its result, and escalate to the user if it fails. |
+| T-7.7 (M-40) | Docs may not accept a briefly shared Drive URL for `insertInlineImage` (R-5). There is no fallback without a server. | Settled by spike T-2.3: R-5 works with the URI form in §6.4. |
 | T-6.1, T-6.2, T-6.3 (M-06–M-08) | `execCommand('copy')` in Docs/canvas apps, `openPopup` from a hotkey, the `clipboardRead` prompt, and offscreen paste and sentinel writes may not behave as designed (R-1–R-3, R-8, R-20, R-21). | Spike T-2.2 first, and build only the fallback paths it picks. |
 | T-4.3 (M-18) | `action.openPopup()` may be unreliable from a command (R-2). | Build behind the R-2 result. The fallback is the in-page switcher drawn top right on scriptable pages; elsewhere the "!" badge and the toast "Click the eazy-notes icon to switch notebooks". |
 | T-7.6 | The runner is the most complex code: ordering, limits, kills, lost replies, conflicts. | Pure classifier (T-7.2) and builders (T-7.3) first, a full Google fake (T-7.1) before the runner, split into two commits, and §15.2 tests written first. |

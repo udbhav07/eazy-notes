@@ -5,13 +5,12 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 ## Current status
 - Milestone: 2 — Setup and prototype spikes (in progress)
 - Last updated: 2026-12-06
-- Summary: M1 done: T-1.1 and T-1.2 committed, check/test/e2e/build pass locally. Manual load in Chrome confirmed by the user; CI green on GitHub (run 47552272688). T-2.1 store-build question decided (see Decisions).
+- Summary: M1 done. M2: T-2.1 done (dev ID matches the store item, OAuth client set); T-2.3 all risks work; T-2.2 done except R-1 on Google Docs/Sheets/Slides, waiting on the user's manual check. Spike decisions carried to the docs.
 
 ## Active work
 | Task ID | Owner (agent name) | Started | Notes |
 |---|---|---|---|
-| T-2.2 | spike-page | 2026-12-06 | worktree ../eazy-notes-spike-page, branch spike/page |
-| T-2.1 | lead | 2026-12-06 | waiting for the user's `.env.local` values |
+| T-2.2 | spike-page | 2026-12-06 | worktree ../eazy-notes-spike-page, branch spike/page (restarted after an interrupted run) |
 
 ## Task board
 
@@ -20,9 +19,9 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 - [x] T-1.2 — Hello extension and e2e harness (commit: aacab84)
 
 ### M2 — Setup and prototype spikes
-- [~] T-2.1 — Google Cloud, OAuth client and extension ID (human-in-the-loop)
+- [x] T-2.1 — Google Cloud, OAuth client and extension ID (human-in-the-loop) (no repo changes; dev build ID = store item ID, oauth2.client_id set, 2026-12-06)
 - [~] T-2.2 — Spike: page access, clipboard and latency
-- [ ] T-2.3 — Spike: Google APIs from the service worker
+- [x] T-2.3 — Spike: Google APIs from the service worker (spike, no commit; results recorded 2026-12-06)
 
 ### M3 — Contracts and local text save
 - [ ] T-3.1 — Shared contracts and message router
@@ -77,23 +76,23 @@ Required by IMPLEMENTATION-PLAN M2 (Architecture §18). A fallback listed in §1
 
 | Risk | Result (works / fallback chosen) | Task | Date |
 |---|---|---|---|
-| R-1 | pending | T-2.2 | — |
-| R-2 | pending | T-2.2 | — |
-| R-3 | pending | T-2.2 | — |
-| R-4 | pending | T-2.3 | — |
-| R-5 | pending | T-2.3 | — |
-| R-6 | pending | T-2.3 | — |
-| R-7 | pending | T-2.3 | — |
-| R-8 | pending | T-2.2 | — |
-| R-9 | pending | T-2.2 | — |
-| R-10 | pending | T-2.2 | — |
-| R-18 | pending | T-2.2 | — |
-| R-20 | pending | T-2.2 | — |
-| R-21 | pending | T-2.2 | — |
-| R-22 | pending | T-2.3 | — |
-| R-23 | pending | T-2.3 | — |
-| R-24 | pending | T-2.3 | — |
-| R-25 | pending | T-2.3 | — |
+| R-1 | canvas apps work (excalidraw, Docs-like about:blank fixture; 109 ms). Google Docs/Sheets/Slides: pending the user's manual check | T-2.2 | 2026-12-06 |
+| R-2 | works (command handler and no-gesture both open it on Chromium 159). Rejects when the popup is already open or the window is unfocused/minimized, so the getContexts check (§6.3) and the §18 fallback are needed on rejection | T-2.2 | 2026-12-06 |
+| R-3 | works via §8.3: the prompt closes the popup (it does not survive); Allow fires `permissions.onAdded`, Deny fires nothing (expiry timeout is the only signal). No fallback | T-2.2 | 2026-12-06 |
+| R-4 | works: Drive about/create/upload and Docs batchUpdate all 200 from the SW with no host permissions | T-2.3 | 2026-12-06 |
+| R-5 | works: upload → anyone/reader → insertInlineImage → delete; all 6 images still render in the Doc after the delete (user's screenshot). Working URI forms: `uc?export=download&id=`, `uc?export=view`, `uc?id`, `lh3.googleusercontent.com/d/`, `thumbnail?id`, webContentLink; the `?alt=media` API URL is refused. The Doc keeps the dead Drive URL as sourceUri | T-2.3 | 2026-12-06 |
+| R-6 | works: after hand edits in the Doc UI the range still covered exactly the note text plus the word typed inside; text typed exactly at the range start or end stays outside (same via the API) | T-2.3 | 2026-12-06 |
+| R-7 | works: after remove + reinstall (no consent prompt) and after revoke + reconnect, the folder was found by `appProperties` and by name with `drive.file` | T-2.3 | 2026-12-06 |
+| R-8 | works: same-origin about:blank frame reached with hasFocus; cross-site frames skipped with no error. decide() ordering needs a change (see Decisions) | T-2.2 | 2026-12-06 |
+| R-9 | works on dev machine (normal cold 36 / warm 22 ms; fallback cold 109 / warm 46 ms). Over budget on a simulated 1-core contended setup (normal cold 202, fallback cold 342), so take the §18 measure: pre-warm on `onStartup` and trim the SW bundle | T-2.2 | 2026-12-06 |
+| R-10 | fallback chosen (§18): SW gets no `online`/`offline` events, though `navigator.onLine` updates. Rely on alarms plus popup-open kicks | T-2.2 | 2026-12-06 |
+| R-18 | works: toast shows on the PDF viewer, so no badge fallback. Injection doesn't fail on PDFs, so §6.1 needs PDF detection (see Decisions) | T-2.2 | 2026-12-06 |
+| R-20 | works (ok:true with clipboardRead granted; ok:false and "" without, so callers must check `ok`) | T-2.2 | 2026-12-06 |
+| R-21 | works: "", Unicode and 1 MB text round-trip; the sentinel is always removed, including with an image on the clipboard (the image is lost, as PRD already says). CRLF reads back as LF | T-2.2 | 2026-12-06 |
+| R-22 | works: the batchUpdate reply's `writeControl.requiredRevisionId` equals the next `get` revision. A stale revision gets HTTP 400 "…does not match the latest revision" | T-2.3 | 2026-12-06 |
+| R-23 | works with a different limit: one insertText into an empty Doc succeeded up to 1,535,937 chars; 1,550,000 and 2,000,000 fail with 400 FAILED_PRECONDITION "Precondition check failed." (see Decisions) | T-2.3 | 2026-12-06 |
+| R-24 | confirmed: a trashed Doc is still readable and writable and stays trashed, so the trashed check (§18) is required | T-2.3 | 2026-12-06 |
+| R-25 | works: revoke POST from the SW returns 200 with a readable body (CORS ok); the old token then gets 401; reconnect shows consent again | T-2.3 | 2026-12-06 |
 
 ## Blockers
 | Task ID | What's blocked and why | What's needed |
@@ -107,6 +106,11 @@ Required by IMPLEMENTATION-PLAN M2 (Architecture §18). A fallback listed in §1
 |---|---|---|---|---|
 | 2026-12-05 | `scripts/build.ts` exposes `__BUILD_TARGET__`, `__PRIVACY_POLICY_URL__`, `__SUPPORT_URL__` as esbuild defines (empty strings when unset in dev). The first task to use one adds a `declare const` and, if tests import that code, a matching `define` in `vitest.config.ts` (affects T-4.5, T-8.2). | §12.1's table says the URLs are links in Settings/Welcome and BUILD_TARGET toggles dev logging; no manifest field can carry them. | ARCHITECTURE §12.1 says "injected into the manifests"; could add "and as build-time defines". | ARCHITECTURE §12.1; IMPLEMENTATION-PLAN T-1.1, T-4.5, T-8.2 (2026-12-06) |
 | 2026-12-05 | T-2.1 step 1: build the first Web Store draft with placeholder values: `BUILD_TARGET=store OAUTH_CLIENT_ID=placeholder PRIVACY_POLICY_URL=https://example.com SUPPORT_URL=https://example.com npm run build`, then zip `dist/store/`. The draft is never published; it only gets the permanent extension ID. | `npm run build` makes only `dist/dev/`, and the store build fails by design while those values are unset; the OAuth client can't exist before the ID. Decided by the user. | IMPLEMENTATION-PLAN T-2.1 step 1 (says `npm run build`). | IMPLEMENTATION-PLAN T-2.1 step 1 (2026-12-06) |
+| 2026-12-06 | §6.1 step 4 `decide()`: check "a reached child frame has focus" (Docs' about:blank text-event frame → use that frame) before the rule "top frame activeTag IFRAME → fallback B", because Docs' top frame also reports IFRAME. Affects T-3.5, T-3.6. | Spike T-2.2 R-8: under a focused cross-site frame no reached frame has focus; under Docs one does. | ARCHITECTURE §6.1 step 4; IMPLEMENTATION-PLAN T-3.6 | ARCHITECTURE §6.1 step 4, §18 R-8; IMPLEMENTATION-PLAN T-3.6 (2026-12-06) |
+| 2026-12-06 | §6.1: the probe reports `document.contentType === 'application/pdf'`, and `decide()` sends PDF pages to fallback B. Injection on Chrome's PDF viewer succeeds but sees no selection, so "injection fails on PDF → B" never triggers. Affects T-3.5, T-3.6. | Spike T-2.2 R-18: probe sees activeTag BODY, selLen 0 with text selected; Mode B (Ctrl+C then key) read the PDF text. | ARCHITECTURE §6.1 steps 2–4, §18 R-18; IMPLEMENTATION-PLAN T-3.5, T-3.6 | ARCHITECTURE §6.1 steps 3, 4, 9, §18 R-18; PRD M-07 (reason only); IMPLEMENTATION-PLAN T-3.5, T-3.6 (2026-12-06) |
+| 2026-12-06 | §10.2 classifier: a Docs batchUpdate 400 with status FAILED_PRECONDITION "Precondition check failed." on an insert is per-note permanent "request too large" (not HTTP 413). A 400 whose message contains "does not match the latest revision" is the revision conflict (refetch + rebuild), not 409/412. Keep the M-47 warning at 0.8 × 1,020,000 (conservative; the spike only tested empty Docs). Affects T-7.2, T-7.6. | Spike T-2.3 R-22, R-23. | ARCHITECTURE §6.4, §10.2, §18 R-22/R-23; IMPLEMENTATION-PLAN T-7.2 | ARCHITECTURE §6.4, §10.2, §18 R-22/R-23; IMPLEMENTATION-PLAN T-7.2, T-7.6 (2026-12-06) |
+| 2026-12-06 | §6.4 image append: pass `https://drive.google.com/uc?export=download&id=<fileId>` to `insertInlineImage` (backup form `https://lh3.googleusercontent.com/d/<fileId>`); never the `drive/v3/files/<id>?alt=media` URL. Affects T-7.7. | Spike T-2.3 R-5: that form worked first try; alt=media is refused. | ARCHITECTURE §6.4; IMPLEMENTATION-PLAN T-7.7 | ARCHITECTURE §6.4, §18 R-5, §19; IMPLEMENTATION-PLAN T-7.7, Risks (2026-12-06) |
+| 2026-12-06 | The SW never receives `online`/`offline` (R-10), so offline catch-up relies only on alarms at backoff times plus popup-open kicks; drop "retry on the `online` event" wherever a doc still says it. | Spike T-2.2 R-10 (§18 fallback). | ARCHITECTURE §10.3 Offline row | ARCHITECTURE §6.4, §10.3, §11, §18 R-10 (2026-12-06) |
 | 2026-12-05 | T-1.2 left three deliberate stopgaps because their proper files belong to later tasks. T-3.1 adds ErrorCode, replacing the plain-string `AppErrorShape.code` in `shared/messages.ts`, and returns a Reply error instead of silence for unknown or invalid messages. T-3.4 makes `sw/index.ts` call the `sw/messages.ts` handler and deletes the inline sender check. T-4.1 moves "eazy-notes v<version>" from `popup/main.ts` into `shared/copy.ts`. | Files are owned by those later tasks; reviewer flagged them so they aren't lost. | IMPLEMENTATION-PLAN T-3.1, T-3.4, T-4.1 steps | ARCHITECTURE §7.2; IMPLEMENTATION-PLAN T-3.1, T-3.4, T-4.1 (2026-12-06) |
 
 ## Deviations from docs
@@ -117,6 +121,5 @@ Anything built differently from PRD.md or ARCHITECTURE.md, and why. Each one nee
 | — | — | — | — | — | — |
 
 ## Next up
-1. T-2.1 — Google Cloud, OAuth client and extension ID (after T-1.2; needs the user)
-2. T-2.2 — Spike: page access, clipboard and latency (after T-1.2)
-3. T-3.1 — Shared contracts and message router (after T-1.2)
+1. T-2.2 / T-2.3 results recorded under Spike results
+2. T-3.1 — Shared contracts and message router (after T-1.2)
