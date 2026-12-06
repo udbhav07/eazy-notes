@@ -28,7 +28,7 @@ Source IDs in brackets (FR-n, NFR-n, D-n, P-n) are labels from the original requ
 ## Must do (v1)
 
 **Saving text**
-- M-01 Save the selected text to the active notebook with one shortcut (default Ctrl+Shift+S / Cmd+Shift+S, changeable) [FR-1].
+- M-01 Save the selected text to the active notebook with one shortcut (default Ctrl+Shift+X / Cmd+Shift+X, changeable) [FR-1].
 - M-02 Save the selected text from the right-click menu item "Save to eazy-notes", shown only when text is selected [FR-2].
 - M-03 Keep formatting (code, lists, headings, bold/italic, links) on pages where the selection can be read directly. Save plain text everywhere else; there, a right-click save gets Chrome's own copy of the selected text, which can lose line breaks [FR-2, FR-5].
 - M-04 Save text selected inside text boxes. Never read password fields [FR-7].
@@ -40,7 +40,7 @@ Source IDs in brackets (FR-n, NFR-n, D-n, P-n) are labels from the original requ
 - M-10 Store each note with its text or image, page title, address, time, notebook and sync status [FR-3].
 
 **Screenshots**
-- M-11 Dim the page on a shortcut (default Ctrl+Shift+X), show a crosshair cursor and let the user drag a rectangle. Esc cancels silently (no toast). While the screenshot is in progress the page can't be scrolled, clicked or typed into [FR-9].
+- M-11 Dim the page on a shortcut (default Ctrl+Shift+S), show a crosshair cursor and let the user drag a rectangle. Esc cancels silently (no toast). While the screenshot is in progress the page can't be scrolled, clicked or typed into [FR-9].
 - M-12 Save exactly that rectangle, unchanged, as an image note. The dimming layer never shows in the image, and the crop is exact at any display scaling or page zoom [FR-10].
 - M-13 Treat a drag smaller than 5×5 px as a silent cancel (no toast, no note). Say "Too fast, try again" when screenshots are taken faster than Chrome allows (about 2 a second) [FR-10, §4.2].
 - M-14 Show image notes as thumbnails. Clicking one opens it full size in a new tab [FR-11].
@@ -157,8 +157,8 @@ Source IDs in brackets (FR-n, NFR-n, D-n, P-n) are labels from the original requ
 
 ## Main user journeys
 1. **Start a topic:** Ctrl+Shift+Y → type "rea" → Enter → toast "Now saving to React".
-2. **Save text:** select text → Ctrl+Shift+S → "Added to React notes" → a few seconds later it's a new paragraph at the end of the React Doc.
-3. **Screenshot:** Ctrl+Shift+X → drag a rectangle → "Added to React notes" → the image appears in the React Doc.
+2. **Save text:** select text → Ctrl+Shift+X → "Added to React notes" → a few seconds later it's a new paragraph at the end of the React Doc.
+3. **Screenshot:** Ctrl+Shift+S → drag a rectangle → "Added to React notes" → the image appears in the React Doc.
 4. **Offline:** save 5 notes on a train → each shows ⏳ → back online → they sync in order → ✓.
 5. **Fix a wrong save:** the toast says "Added to Inbox notes" → open the popup → Move to… on the note → type "rea" → Enter (or "Create "React"") → "Moved to React notes" → it leaves the Inbox Doc and appears at the end of the React Doc.
 6. **Read later:** open the eazy-notes Drive folder → one Doc per notebook, containing just the text and images in order.

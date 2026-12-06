@@ -6,8 +6,8 @@ Saving a useful snippet today means copy, switch to a Google Doc, find the right
 
 ## What it will do (v1)
 
-- **Save text:** select text and press `Ctrl+Shift+S` (`⌘+Shift+S` on Mac), or right-click → *Save to eazy-notes*. Formatting is kept where the page allows.
-- **Save a screenshot:** press `Ctrl+Shift+X` and drag a box around part of the page.
+- **Save text:** select text and press `Ctrl+Shift+X` (`⌘+Shift+X` on Mac), or right-click → *Save to eazy-notes*. Formatting is kept where the page allows.
+- **Save a screenshot:** press `Ctrl+Shift+S` and drag a box around part of the page.
 - **Notebooks:** pick the active notebook once per reading session with the quick switcher (`Ctrl+Shift+Y`). Move, rename and delete notes and notebooks in the popup.
 - **Google Docs sync:** every notebook is appended to its own Google Doc, in order, with offline catch-up and retry.
 - **Works where pages fight back:** Google Docs, PDFs and embedded frames, through a clipboard fallback.

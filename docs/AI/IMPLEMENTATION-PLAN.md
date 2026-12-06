@@ -10,9 +10,9 @@ Work top to bottom. A task can start as soon as everything in its **Depends on**
 ## Milestones
 1. **Runnable skeleton**: the extension loads, the popup gets a reply from the service worker, and check/test/e2e/build/CI pass.
 2. **Setup and prototype spikes**: Google Cloud and the extension ID are set up. R-1…R-10, R-18 and R-20…R-25 (Architecture §18) are answered and recorded in PROGRESS.md.
-3. **Contracts and local text save**: select text, press Ctrl+Shift+S, and a toast appears with the note in IndexedDB. Right-click save also works.
+3. **Contracts and local text save**: select text, press Ctrl+Shift+X, and a toast appears with the note in IndexedDB. Right-click save also works.
 4. **Popup and notebooks (local)**: note list with search and filters, quick switcher, notebook create/rename/delete, move, delete with undo, settings.
-5. **Screenshots**: Ctrl+Shift+X, drag, an exact crop is saved, plus a thumbnail and a full-size viewer.
+5. **Screenshots**: Ctrl+Shift+S, drag, an exact crop is saved, plus a thumbnail and a full-size viewer.
 6. **Copy fallback**: one key in Google Docs and Ctrl+C (⌘C on Mac) plus the key in a PDF, after one permission prompt.
 7. **Google Docs sync**: connect, notes and images reach their Docs in order, offline catch-up, move/rename sync, ⚠/Retry, pause/reconnect, alerts.
 8. **Export and first run**: zip export with a backup reminder, and the welcome page on install.
@@ -179,7 +179,7 @@ Goal: all shared contracts exist, and a user can save selected text with the hot
 - Parallel-safe with: T-3.3, M2 tasks
 - Files owned: `src/manifest.base.json`, `src/sw/index.ts`, `src/sw/install.ts`, `src/sw/commands.ts`; stubs: `src/sw/save.ts`, `src/sw/screenshot.ts`, `src/sw/fallback.ts`; `test/unit/manifest.test.ts` (snapshot), `test/unit/sw/install.test.ts`
 - Steps:
-  1. Manifest: exactly the §9.4 permissions, optional `clipboardRead`, no host permissions, and the 4 commands: `save-selection` (Ctrl/⌘+Shift+S), `screenshot` (Ctrl/⌘+Shift+X), `switch-notebook` (Ctrl/⌘+Shift+Y), `_execute_action` (no default key; the user can set one).
+  1. Manifest: exactly the §9.4 permissions, optional `clipboardRead`, no host permissions, and the 4 commands: `save-selection` (Ctrl/⌘+Shift+X), `screenshot` (Ctrl/⌘+Shift+S), `switch-notebook` (Ctrl/⌘+Shift+Y), `_execute_action` (no default key; the user can set one).
   2. `sw/index.ts` registers **every** listener the app needs, synchronously at the top level: commands, context menu click, runtime messages, `onConnect` (`grant` port), `permissions.onAdded`, `downloads.onChanged` (export finished), alarms, `onStartup`, `onInstalled`, `identity.onSignInChanged`, notification click. Each one calls a service function (a stub where not built yet); runtime messages go to the `sw/messages.ts` handler, and the inline sender check T-1.2 left here is deleted. No other task edits this file.
   3. `install.ts`: open/migrate the DB, create Inbox and make it active if missing. On every `onInstalled` reason, call `contextMenus.removeAll()` and then create the "Save to eazy-notes" menu (`contexts:['selection']`).
   4. `commands.ts`: route each command and menu click to its service stub.
@@ -304,7 +304,7 @@ Goal: the user can manage everything locally: see, search and filter notes, swit
 ---
 
 ## Milestone 5 — Screenshots
-Goal: Ctrl+Shift+X → drag → an exact crop is saved as an image note with a thumbnail, and clicking it opens it full size.
+Goal: Ctrl+Shift+S → drag → an exact crop is saved as an image note with a thumbnail, and clicking it opens it full size.
 
 ### T-5.1 — Screenshot capture slice
 - PRD: M-11, M-12, M-13
