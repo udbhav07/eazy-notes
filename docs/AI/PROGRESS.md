@@ -5,7 +5,7 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 ## Current status
 - Milestone: 1 — Runnable skeleton (complete, awaiting user review)
 - Last updated: 2026-12-05
-- Summary: M1 done: T-1.1 and T-1.2 committed, check/test/e2e/build pass locally. Open: manual load of dist/dev/ by the user, CI green after first push, and the T-2.1 blocker below.
+- Summary: M1 done: T-1.1 and T-1.2 committed, check/test/e2e/build pass locally. Manual load in Chrome confirmed by the user; CI green on GitHub (run 47552272688). T-2.1 store-build question decided (see Decisions).
 
 ## Active work
 | Task ID | Owner (agent name) | Started | Notes |
@@ -97,12 +97,13 @@ Required by IMPLEMENTATION-PLAN M2 (Architecture §18). A fallback listed in §1
 ## Blockers
 | Task ID | What's blocked and why | What's needed |
 |---|---|---|
-| T-2.1 | Step 1 says "run `npm run build` and zip `dist/store/`". `npm run build` builds only `dist/dev/`; the store build is `BUILD_TARGET=store npm run build`, and it fails by design (T-1.1 step 3) while OAUTH_CLIENT_ID, PRIVACY_POLICY_URL and SUPPORT_URL are unset, which they are at T-2.1. | User decision: how T-2.1 step 1 should produce the first upload (e.g. a placeholder-value store build, or zip `dist/dev/` without `key`). Needed before M2. |
+| — | — | — |
 
 ## Decisions made during build
 | Date | Decision | Reason | Doc that needs updating (if any) |
 |---|---|---|---|
 | 2026-12-05 | `scripts/build.ts` exposes `__BUILD_TARGET__`, `__PRIVACY_POLICY_URL__`, `__SUPPORT_URL__` as esbuild defines (empty strings when unset in dev). The first task to use one adds a `declare const` and, if tests import that code, a matching `define` in `vitest.config.ts` (affects T-4.5, T-8.2). | §12.1's table says the URLs are links in Settings/Welcome and BUILD_TARGET toggles dev logging; no manifest field can carry them. | ARCHITECTURE §12.1 says "injected into the manifests"; could add "and as build-time defines". |
+| 2026-12-05 | T-2.1 step 1: build the first Web Store draft with placeholder values: `BUILD_TARGET=store OAUTH_CLIENT_ID=placeholder PRIVACY_POLICY_URL=https://example.com SUPPORT_URL=https://example.com npm run build`, then zip `dist/store/`. The draft is never published; it only gets the permanent extension ID. | `npm run build` makes only `dist/dev/`, and the store build fails by design while those values are unset; the OAuth client can't exist before the ID. Decided by the user. | IMPLEMENTATION-PLAN T-2.1 step 1 (says `npm run build`). |
 | 2026-12-05 | T-1.2 left three deliberate stopgaps because their proper files belong to later tasks. T-3.1 adds ErrorCode, replacing the plain-string `AppErrorShape.code` in `shared/messages.ts`, and returns a Reply error instead of silence for unknown or invalid messages. T-3.4 makes `sw/index.ts` call the `sw/messages.ts` handler and deletes the inline sender check. T-4.1 moves "eazy-notes v<version>" from `popup/main.ts` into `shared/copy.ts`. | Files are owned by those later tasks; reviewer flagged them so they aren't lost. | — |
 
 ## Deviations from docs
