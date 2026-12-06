@@ -825,7 +825,7 @@ PRD defines one role, **User**, who can do everything. There is no role field an
 | `clipboardWrite`, `offscreen` | Copy fallback, clipboard restore, export zip (M-06, M-34) | No |
 | `clipboardRead` (**optional**) | Read copied text (M-06–M-08) | Only when the user allows it: "Read data you copy and paste" |
 
-Manifest commands: `save-selection` (Ctrl/⌘+Shift+S), `screenshot` (Ctrl/⌘+Shift+X), `switch-notebook` (Ctrl/⌘+Shift+E), `_execute_action` (no default key; the user can set one).
+Manifest commands: `save-selection` (Ctrl/⌘+Shift+S), `screenshot` (Ctrl/⌘+Shift+X), `switch-notebook` (Ctrl/⌘+Shift+Y), `_execute_action` (no default key; the user can set one).
 
 No host permissions, no content scripts. If prototype check 4 shows Google API `fetch` needs one, add `https://www.googleapis.com/*` only, and update the store permission reasons (M-50).
 

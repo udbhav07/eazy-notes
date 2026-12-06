@@ -179,7 +179,7 @@ Goal: all shared contracts exist, and a user can save selected text with the hot
 - Parallel-safe with: T-3.3, M2 tasks
 - Files owned: `src/manifest.base.json`, `src/sw/index.ts`, `src/sw/install.ts`, `src/sw/commands.ts`; stubs: `src/sw/save.ts`, `src/sw/screenshot.ts`, `src/sw/fallback.ts`; `test/unit/manifest.test.ts` (snapshot), `test/unit/sw/install.test.ts`
 - Steps:
-  1. Manifest: exactly the §9.4 permissions, optional `clipboardRead`, no host permissions, and the 4 commands: `save-selection` (Ctrl/⌘+Shift+S), `screenshot` (Ctrl/⌘+Shift+X), `switch-notebook` (Ctrl/⌘+Shift+E), `_execute_action` (no default key; the user can set one).
+  1. Manifest: exactly the §9.4 permissions, optional `clipboardRead`, no host permissions, and the 4 commands: `save-selection` (Ctrl/⌘+Shift+S), `screenshot` (Ctrl/⌘+Shift+X), `switch-notebook` (Ctrl/⌘+Shift+Y), `_execute_action` (no default key; the user can set one).
   2. `sw/index.ts` registers **every** listener the app needs, synchronously at the top level: commands, context menu click, runtime messages, `onConnect` (`grant` port), `permissions.onAdded`, `downloads.onChanged` (export finished), alarms, `onStartup`, `onInstalled`, `identity.onSignInChanged`, notification click. Each one calls a service function (a stub where not built yet); runtime messages go to the `sw/messages.ts` handler, and the inline sender check T-1.2 left here is deleted. No other task edits this file.
   3. `install.ts`: open/migrate the DB, create Inbox and make it active if missing. On every `onInstalled` reason, call `contextMenus.removeAll()` and then create the "Save to eazy-notes" menu (`contexts:['selection']`).
   4. `commands.ts`: route each command and menu click to its service stub.
@@ -266,7 +266,7 @@ Goal: the user can manage everything locally: see, search and filter notes, swit
   1. A picker usable in switcher, dropdown and move modes: search box focused on open, typing filters, most recently used first, active notebook highlighted, ↑/↓ move, Enter picks, Esc exits, `Create "<typed text>"` when nothing matches, with inline name errors. After a pick, create or Esc, a hotkey-opened switcher closes the popup; the header dropdown returns to the list.
   2. Switcher hotkey: set `popupIntent {view:'switcher'}` and call `action.openPopup()`, or post `{show:'switcher'}` if the popup is already open. If `openPopup()` rejects, apply the R-2 fallback (Architecture §6.3 "Quick switcher", §18 R-2): the in-page switcher (`src/page/switcher.ts`) drawn top right on scriptable pages; elsewhere the "!" badge and the toast "Click the eazy-notes icon to switch notebooks".
   3. On pick, send `setActive` and toast "Now saving to X" in the tab that had focus.
-  4. E2E: journey 1 (Ctrl+Shift+E → type "rea" → Enter), create-from-switcher, keyboard only, page selection kept.
+  4. E2E: journey 1 (Ctrl+Shift+Y → type "rea" → Enter), create-from-switcher, keyboard only, page selection kept.
 - Done when: required commands pass, including e2e, and the axe scan of the picker has no violations.
 - Commit point: one commit.
 

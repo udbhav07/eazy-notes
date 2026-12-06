@@ -49,8 +49,8 @@ Source IDs in brackets (FR-n, NFR-n, D-n, P-n) are labels from the original requ
 - M-15 Always have an **Inbox** notebook. It's the active notebook on first install and can't be renamed or deleted [FR-12, FR-17].
 - M-16 Create notebooks from the popup dropdown (entry "New notebook…"), the quick switcher, or Move to… [FR-12].
 - M-17 Remember the active notebook across browser restarts [FR-13].
-- M-18 Open a **quick switcher** with a shortcut (default Ctrl+Shift+E) on every page, including Chrome's own pages and PDFs. It has a search box, lists the most recently used notebooks first, works fully by keyboard, offers "Create "<typed text>"", and keeps the page's selection. Toast: "Now saving to <notebook>" [FR-14, D-16].
-  - Ctrl+Shift+E is free in Chrome and sits next to S and X.
+- M-18 Open a **quick switcher** with a shortcut (default Ctrl+Shift+Y) on every page, including Chrome's own pages and PDFs. It has a search box, lists the most recently used notebooks first, works fully by keyboard, offers "Create "<typed text>"", and keeps the page's selection. Toast: "Now saving to <notebook>" [FR-14, D-16].
+  - Not Ctrl+Shift+E: that is Google Docs' centre-align shortcut, which the add-on's shortcut would take over. Ctrl+Shift+Y works reliably over Google Docs, Sheets and Slides.
   - It opens top right, just under the eazy-notes toolbar icon when the icon is pinned. If it isn't pinned, Chrome shows it top right under the extensions (puzzle) icon.
   - The search box is focused as soon as it opens. Typing filters the list. The active notebook is highlighted. ↑/↓ move, Enter picks, Esc closes. "Create "<typed text>"" appears when nothing matches.
   - Picking or creating a notebook closes the switcher. The same picker opened from the popup's header dropdown returns to the note list instead.
@@ -148,7 +148,7 @@ Source IDs in brackets (FR-n, NFR-n, D-n, P-n) are labels from the original requ
 - **Notes survive browser restarts and add-on updates.** Updates convert old data without losing any [FR-28, NFR-13].
 - **Pages the add-on can't reach** (Chrome's own pages, the Web Store, other add-ons' pages, local files by default): no toast or screenshot, just a "!" on the icon. The quick switcher still works there [P-2, FR-14].
 - **Screenshots** capture only the visible part of the tab [§4.2].
-- **Shortcuts taken by another add-on** are left unset. The popup and welcome page say so and link to the place to change them [§6]. The add-on's shortcuts override a website's own Ctrl+Shift+S/X/E.
+- **Shortcuts taken by another add-on** are left unset. The popup and welcome page say so and link to the place to change them [§6]. The add-on's shortcuts override a website's own Ctrl+Shift+S/X/Y.
 - **Accessibility:** the popup and switcher work fully by keyboard with a visible focus outline, the toast is read out by screen readers, and text meets WCAG AA contrast [NFR-7].
 - **Doesn't break pages:** the toast and screenshot layer don't change how the page looks, and they're fully removed when closed [NFR-8].
 - **Incognito:** off unless the user allows it in Chrome. Once allowed, it works and syncs like a normal window, and the privacy policy says so. This needs no extra work, and a user who allows it wants those saves kept [NFR-15, D-31].
@@ -156,7 +156,7 @@ Source IDs in brackets (FR-n, NFR-n, D-n, P-n) are labels from the original requ
 - **Sync alerts** are raised only when a note becomes ⚠ or Drive-full pausing starts, never for retries still in progress. They contain counts and fixed text, never note content, because notifications can show on the lock screen [FR-33a].
 
 ## Main user journeys
-1. **Start a topic:** Ctrl+Shift+E → type "rea" → Enter → toast "Now saving to React".
+1. **Start a topic:** Ctrl+Shift+Y → type "rea" → Enter → toast "Now saving to React".
 2. **Save text:** select text → Ctrl+Shift+S → "Added to React notes" → a few seconds later it's a new paragraph at the end of the React Doc.
 3. **Screenshot:** Ctrl+Shift+X → drag a rectangle → "Added to React notes" → the image appears in the React Doc.
 4. **Offline:** save 5 notes on a train → each shows ⏳ → back online → they sync in order → ✓.
@@ -209,7 +209,7 @@ Source IDs in brackets (FR-n, NFR-n, D-n, P-n) are labels from the original requ
 
 ## Done means
 - A new user installs the add-on, sees the welcome page, saves text from a normal web page with one key, and sees it in the Inbox Doc in Drive without help.
-- The user switches notebooks with Ctrl+Shift+E, saves text and a screenshot, and both appear in that notebook's Doc in save order.
+- The user switches notebooks with Ctrl+Shift+Y, saves text and a screenshot, and both appear in that notebook's Doc in save order.
 - Saving works with one key in Google Docs and with Ctrl+C + key in a PDF, after a single permission prompt.
 - 5 notes saved offline all reach their Docs in order once back online. None are lost or duplicated.
 - Moving a note removes it from the old Doc and adds it to the end of the new one.
