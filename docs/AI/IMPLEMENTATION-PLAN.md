@@ -33,7 +33,7 @@ Goal: `npm run dev` builds an unpacked extension that loads. The popup sends one
 - Steps:
   1. Pin Node Active LTS in `.nvmrc`. Add dev dependencies at exact versions (TypeScript, `@types/chrome`, esbuild, ESLint + typescript-eslint, Prettier, Vitest, fake-indexeddb) and the scripts `dev`, `check`, `test`, `e2e`, `build`.
   2. `tsconfig.json`: `strict`, `noUncheckedIndexedAccess`. ESLint: `recommended-type-checked`, `no-floating-promises`, `no-misused-promises`, a ban on `innerHTML`/`outerHTML`/`insertAdjacentHTML`, and the §4.3 import rules as `no-restricted-imports` per folder.
-  3. `scripts/build.ts`: bundle every entry point in the §4.1 tree (SW, page scripts, offscreen, popup, welcome, viewer). Skip an entry whose source file doesn't exist yet, so later tasks never edit this list. Merge `manifest.base.json` with the dev or store overlay. Inject `OAUTH_CLIENT_ID`, `EXTENSION_PUBLIC_KEY`, `PRIVACY_POLICY_URL` and `SUPPORT_URL` from the environment or `.env.local`. When a value is missing: the dev build warns and continues, the store build fails and names the missing variable. Enforce the §3 bundle budgets.
+  3. `scripts/build.ts`: bundle every entry point in the §4.1 tree (SW, page scripts, offscreen, popup, welcome, viewer). Skip an entry whose source file doesn't exist yet, so later tasks never edit this list. Merge `manifest.base.json` with the dev or store overlay. Inject `OAUTH_CLIENT_ID`, `EXTENSION_PUBLIC_KEY`, `PRIVACY_POLICY_URL` and `SUPPORT_URL` from the environment or `.env.local`, and expose the build defines listed in Architecture §12.1. When a value is missing: the dev build warns and continues, the store build fails and names the missing variable. Enforce the §3 bundle budgets.
   4. `.gitignore`: add `node_modules/`, `dist/`, `.env*`, `test-results/`, `playwright-report/`.
   5. CI runs `npm ci` → `check` → `test` → `build` on push and PR.
   6. Unit-test the budget check and the manifest merge.
@@ -69,7 +69,7 @@ Goal: Google Cloud and the extension ID are ready, and every prototype risk in A
 - Parallel-safe with: everything in M3–M6
 - Files owned: none. The user creates and edits `.env.local`; agents never write it.
 - Steps:
-  1. Run `npm run build` and zip `dist/store/` by hand for a first draft upload.
+  1. Build the first draft with placeholder values, `BUILD_TARGET=store OAUTH_CLIENT_ID=placeholder PRIVACY_POLICY_URL=https://example.com SUPPORT_URL=https://example.com npm run build`, then zip `dist/store/` by hand. This draft is never published; it only gets the permanent extension ID.
   2. **Ping the user** with this message, word for word:
      > I need a few values before Google sync can be built. Please create `.env.local` at the repo root (it is git-ignored) and type these in as `NAME=value` lines:
      > - **`EXTENSION_PUBLIC_KEY`**: pins the extension ID so the OAuth client matches. Get it by (1) registering at the Chrome Web Store Developer Dashboard (https://chrome.google.com/webstore/devconsole, one-time $5 fee); (2) **Add new item**, uploading the zip I built at `<path>`, and saving as a draft (don't submit); (3) opening the item's **Package** tab → **View public key**, and copying the key body as one line, without the `-----BEGIN/END PUBLIC KEY-----` lines. Also tell me the **item ID** (the 32-letter ID on that page).
@@ -131,11 +131,11 @@ Goal: all shared contracts exist, and a user can save selected text with the hot
 - Parallel-safe with: M2 tasks
 - Files owned: `src/shared/types.ts`, `errors.ts`, `messages.ts`, `storage.ts`, `constants.ts`, `copy.ts`, `ulid.ts`, `hash.ts`, `time.ts`; `src/sw/messages.ts`; stubs: `src/sw/notebooks.ts`, `src/sw/sync/runner.ts`, `src/sw/google/auth.ts`, `src/sw/offscreenHost.ts`, `src/sw/alerts.ts` (moves `getDebugInfo` here); tests under `test/unit/shared/` and `test/unit/sw/messages.test.ts`
 - Steps:
-  1. Types for `Notebook`, `Note`, `QueueOp`, `SyncReason`, `ErrorCode` and `AppError` exactly as in §5 and §10.1.
+  1. Types for `Notebook`, `Note`, `QueueOp`, `SyncReason`, `ErrorCode` and `AppError` exactly as in §5 and §10.1. In `messages.ts`, `AppErrorShape.code` becomes `ErrorCode` (T-1.2 left it a plain string).
   2. The full `Message` union (§7.2) plus `request()`, and hand-written type guards for every payload.
   3. `storage.ts`: one typed accessor per key in §5.3/§5.4. `constants.ts`: every limit and timeout named in §3, §5 and §10.3.
   4. `copy.ts`: every user-facing string in the PRD and Architecture, plus a function per error code. Pluralisation that never gives "notes notes". Shortcut text from the user's actual keys, with ⌘ on Mac.
-  5. `sw/messages.ts`: sender check (§7.2), payload guards, then dispatch to service functions. Create the service files listed above as stubs with final signatures.
+  5. `sw/messages.ts`: sender check (§7.2), payload guards, then dispatch to service functions. An unknown or invalid message gets a `Reply` error instead of no answer. Create the service files listed above as stubs with final signatures.
   6. Tests: sender check (rejects page scripts and foreign IDs), each guard, `copy` rules, ULID ordering.
 - Done when: required commands pass. Every message type routes to a named stub. Sender-check tests cover accept and reject cases (§15.5).
 - Commit point: one commit.
@@ -180,7 +180,7 @@ Goal: all shared contracts exist, and a user can save selected text with the hot
 - Files owned: `src/manifest.base.json`, `src/sw/index.ts`, `src/sw/install.ts`, `src/sw/commands.ts`; stubs: `src/sw/save.ts`, `src/sw/screenshot.ts`, `src/sw/fallback.ts`; `test/unit/manifest.test.ts` (snapshot), `test/unit/sw/install.test.ts`
 - Steps:
   1. Manifest: exactly the §9.4 permissions, optional `clipboardRead`, no host permissions, and the 4 commands: `save-selection` (Ctrl/⌘+Shift+S), `screenshot` (Ctrl/⌘+Shift+X), `switch-notebook` (Ctrl/⌘+Shift+E), `_execute_action` (no default key; the user can set one).
-  2. `sw/index.ts` registers **every** listener the app needs, synchronously at the top level: commands, context menu click, runtime messages, `onConnect` (`grant` port), `permissions.onAdded`, `downloads.onChanged` (export finished), alarms, `onStartup`, `onInstalled`, `identity.onSignInChanged`, notification click. Each one calls a service function (a stub where not built yet). No other task edits this file.
+  2. `sw/index.ts` registers **every** listener the app needs, synchronously at the top level: commands, context menu click, runtime messages, `onConnect` (`grant` port), `permissions.onAdded`, `downloads.onChanged` (export finished), alarms, `onStartup`, `onInstalled`, `identity.onSignInChanged`, notification click. Each one calls a service function (a stub where not built yet); runtime messages go to the `sw/messages.ts` handler, and the inline sender check T-1.2 left here is deleted. No other task edits this file.
   3. `install.ts`: open/migrate the DB, create Inbox and make it active if missing. On every `onInstalled` reason, call `contextMenus.removeAll()` and then create the "Save to eazy-notes" menu (`contexts:['selection']`).
   4. `commands.ts`: route each command and menu click to its service stub.
   5. Manifest snapshot test (§15.5) and install tests (Inbox created once, active notebook set).
@@ -228,11 +228,11 @@ Goal: the user can manage everything locally: see, search and filter notes, swit
 - PRD: M-24, M-25, M-27, M-28, M-29 (local counts), M-31, M-32
 - Architecture refs: §4.4 view names, §6.3 "Popup open / list", "Live updates", §13 Popup speed, Accessibility
 - Role: frontend
-- Depends on: T-3.2, T-3.4
+- Depends on: T-3.1, T-3.2, T-3.4
 - Parallel-safe with: T-4.2, T-3.6
-- Files owned: `src/popup/popup.html` (+ CSS tokens), `src/popup/main.ts`, `src/popup/views/list.ts`; stubs: `views/settings.ts`, `views/grant.ts`, `views/confirm.ts`; `src/popup/components/header.ts`, `noteRow.ts`, `statusSlot.ts`; `test/unit/popup/list.test.ts`, `test/e2e/popup-list.spec.ts`
+- Files owned: `src/popup/popup.html` (+ CSS tokens), `src/popup/main.ts`, `src/shared/copy.ts` (adds the version text), `src/popup/views/list.ts`; stubs: `views/settings.ts`, `views/grant.ts`, `views/confirm.ts`; `src/popup/components/header.ts`, `noteRow.ts`, `statusSlot.ts`; `test/unit/popup/list.test.ts`, `test/e2e/popup-list.spec.ts`
 - Steps:
-  1. `main.ts`: read and clear `popupIntent`, route to list/switcher/settings/grant/confirm (stub views), subscribe to `BroadcastChannel('db')`, send `sweep` and clear the badge on open.
+  1. `main.ts`: move the "eazy-notes v<version>" text T-1.2 left here into `shared/copy.ts`. Read and clear `popupIntent`, route to list/switcher/settings/grant/confirm (stub views), subscribe to `BroadcastChannel('db')`, send `sweep` and clear the badge on open.
   2. List: read rows straight from IndexedDB, newest first, render 100 at a time with more on scroll. Filters active/all/failed, labelled "Showing: <active notebook> ▾ / All notebooks / Didn't sync" (`listFilter` is the only popup write). In-memory search over text/title/URL, case-insensitive, debounced 100 ms.
   3. `noteRow`: snippet, source title link (only http/https/file), relative time, ⏳/✓/⚠ icon, each icon with a text label ("Synced", "Waiting to sync", "Sync failed: <reason>. Retry"). `header`: active notebook and waiting/failed counts; the failed count is a link that selects the Didn't sync filter. A ⚙ button opens Settings.
   4. Empty states with the user's actual shortcut. Light/dark via `prefers-color-scheme`, `:focus-visible`.
@@ -296,7 +296,7 @@ Goal: the user can manage everything locally: see, search and filter notes, swit
   1. Settings layout, opened from the ⚙ button in the list header with Back to return, with sections Google / Notebooks / Shortcuts / Copy fallback / Export / About. Google, fallback and export render from the three component stubs so later tasks fill them without touching `settings.ts`.
   2. Notebooks: rename inline (inline name errors), delete through the confirm view (Delete / Cancel buttons). Inbox has no rename/delete.
   3. Shortcuts: all 4 from `commands.getAll()`, re-read every time the popup opens, each with **Change** → `chrome://extensions/shortcuts`, and "not set" text when one is taken by another add-on.
-  4. About: one-way sync line, uninstall warning, support link, privacy link, version, **Copy debug info** (calls `getDebugInfo`).
+  4. About: one-way sync line, uninstall warning, support link and privacy link (from the `__SUPPORT_URL__` / `__PRIVACY_POLICY_URL__` build defines, §12.1), version, **Copy debug info** (calls `getDebugInfo`).
   5. E2E: rename, rename duplicate error, delete via confirm, shortcuts listed.
 - Done when: required commands pass, including e2e.
 - Commit point: one commit.
@@ -568,7 +568,7 @@ Goal: a one-zip export with the backup reminder, and a welcome page that teaches
 - Files owned: `src/welcome/welcome.html`, `src/welcome/welcome.ts`, `src/sw/install.ts` (open on install), `test/e2e/welcome.spec.ts`
 - Steps:
   1. The 3 shortcuts with actual keys and an always-present "Change shortcuts" link to `chrome://extensions/shortcuts`; a shortcut that couldn't be set is highlighted with a warning. How notebooks work, a pin-to-toolbar hint shown only while `action.getUserSettings().isOnToolbar` is false, the uninstall warning.
-  2. Reuse `googleSection` and `fallbackSwitch`.
+  2. Reuse `googleSection` and `fallbackSwitch`. Any build value the page reads comes from the §12.1 build defines.
   3. Open the tab only on `reason === 'install'`.
   4. E2E: page opens on install and all elements are present. Axe scan.
 - Done when: required commands pass, including e2e.

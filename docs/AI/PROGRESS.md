@@ -3,14 +3,15 @@
 Live status log. Read this first. Only the lead edits this file; teammates report to the lead and never write here (see `CLAUDE.md` § Team). The lead updates it after every committed task, blocker and decision, and commits it in batches: at the end of each milestone, or when a blocker or decision needs to be on record. Requirements and design stay in [PRD.md](PRD.md) and [ARCHITECTURE.md](ARCHITECTURE.md); refer to them by ID here.
 
 ## Current status
-- Milestone: 1 — Runnable skeleton (complete, awaiting user review)
-- Last updated: 2026-12-05
+- Milestone: 2 — Setup and prototype spikes (in progress)
+- Last updated: 2026-12-06
 - Summary: M1 done: T-1.1 and T-1.2 committed, check/test/e2e/build pass locally. Manual load in Chrome confirmed by the user; CI green on GitHub (run 47552272688). T-2.1 store-build question decided (see Decisions).
 
 ## Active work
 | Task ID | Owner (agent name) | Started | Notes |
 |---|---|---|---|
-| — | — | — | — |
+| T-2.2 | spike-page | 2026-12-06 | worktree ../eazy-notes-spike-page, branch spike/page |
+| T-2.1 | lead | 2026-12-06 | waiting for the user's `.env.local` values |
 
 ## Task board
 
@@ -19,8 +20,8 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 - [x] T-1.2 — Hello extension and e2e harness (commit: aacab84)
 
 ### M2 — Setup and prototype spikes
-- [ ] T-2.1 — Google Cloud, OAuth client and extension ID (human-in-the-loop)
-- [ ] T-2.2 — Spike: page access, clipboard and latency
+- [~] T-2.1 — Google Cloud, OAuth client and extension ID (human-in-the-loop)
+- [~] T-2.2 — Spike: page access, clipboard and latency
 - [ ] T-2.3 — Spike: Google APIs from the service worker
 
 ### M3 — Contracts and local text save
@@ -104,9 +105,9 @@ Required by IMPLEMENTATION-PLAN M2 (Architecture §18). A fallback listed in §1
 
 | Date | Decision | Reason | Doc that needs updating (if any) | Carried to docs |
 |---|---|---|---|---|
-| 2026-12-05 | `scripts/build.ts` exposes `__BUILD_TARGET__`, `__PRIVACY_POLICY_URL__`, `__SUPPORT_URL__` as esbuild defines (empty strings when unset in dev). The first task to use one adds a `declare const` and, if tests import that code, a matching `define` in `vitest.config.ts` (affects T-4.5, T-8.2). | §12.1's table says the URLs are links in Settings/Welcome and BUILD_TARGET toggles dev logging; no manifest field can carry them. | ARCHITECTURE §12.1 says "injected into the manifests"; could add "and as build-time defines". | pending |
-| 2026-12-05 | T-2.1 step 1: build the first Web Store draft with placeholder values: `BUILD_TARGET=store OAUTH_CLIENT_ID=placeholder PRIVACY_POLICY_URL=https://example.com SUPPORT_URL=https://example.com npm run build`, then zip `dist/store/`. The draft is never published; it only gets the permanent extension ID. | `npm run build` makes only `dist/dev/`, and the store build fails by design while those values are unset; the OAuth client can't exist before the ID. Decided by the user. | IMPLEMENTATION-PLAN T-2.1 step 1 (says `npm run build`). | pending |
-| 2026-12-05 | T-1.2 left three deliberate stopgaps because their proper files belong to later tasks. T-3.1 adds ErrorCode, replacing the plain-string `AppErrorShape.code` in `shared/messages.ts`, and returns a Reply error instead of silence for unknown or invalid messages. T-3.4 makes `sw/index.ts` call the `sw/messages.ts` handler and deletes the inline sender check. T-4.1 moves "eazy-notes v<version>" from `popup/main.ts` into `shared/copy.ts`. | Files are owned by those later tasks; reviewer flagged them so they aren't lost. | IMPLEMENTATION-PLAN T-3.1, T-3.4, T-4.1 steps | pending |
+| 2026-12-05 | `scripts/build.ts` exposes `__BUILD_TARGET__`, `__PRIVACY_POLICY_URL__`, `__SUPPORT_URL__` as esbuild defines (empty strings when unset in dev). The first task to use one adds a `declare const` and, if tests import that code, a matching `define` in `vitest.config.ts` (affects T-4.5, T-8.2). | §12.1's table says the URLs are links in Settings/Welcome and BUILD_TARGET toggles dev logging; no manifest field can carry them. | ARCHITECTURE §12.1 says "injected into the manifests"; could add "and as build-time defines". | ARCHITECTURE §12.1; IMPLEMENTATION-PLAN T-1.1, T-4.5, T-8.2 (2026-12-06) |
+| 2026-12-05 | T-2.1 step 1: build the first Web Store draft with placeholder values: `BUILD_TARGET=store OAUTH_CLIENT_ID=placeholder PRIVACY_POLICY_URL=https://example.com SUPPORT_URL=https://example.com npm run build`, then zip `dist/store/`. The draft is never published; it only gets the permanent extension ID. | `npm run build` makes only `dist/dev/`, and the store build fails by design while those values are unset; the OAuth client can't exist before the ID. Decided by the user. | IMPLEMENTATION-PLAN T-2.1 step 1 (says `npm run build`). | IMPLEMENTATION-PLAN T-2.1 step 1 (2026-12-06) |
+| 2026-12-05 | T-1.2 left three deliberate stopgaps because their proper files belong to later tasks. T-3.1 adds ErrorCode, replacing the plain-string `AppErrorShape.code` in `shared/messages.ts`, and returns a Reply error instead of silence for unknown or invalid messages. T-3.4 makes `sw/index.ts` call the `sw/messages.ts` handler and deletes the inline sender check. T-4.1 moves "eazy-notes v<version>" from `popup/main.ts` into `shared/copy.ts`. | Files are owned by those later tasks; reviewer flagged them so they aren't lost. | IMPLEMENTATION-PLAN T-3.1, T-3.4, T-4.1 steps | ARCHITECTURE §7.2; IMPLEMENTATION-PLAN T-3.1, T-3.4, T-4.1 (2026-12-06) |
 
 ## Deviations from docs
 Anything built differently from PRD.md or ARCHITECTURE.md, and why. Each one needs the user's approval. Pre-approved §18 fallbacks go under Spike results, not here; a fallback that changes what a doc says also gets a Decisions row.

@@ -677,7 +677,7 @@ type AppErrorShape = { code: ErrorCode; message: string; retryable: boolean };
 - `message` is the user-facing text from `copy.ts`, so views can display it directly; views may also switch on `code`.
 - **Pagination:** none over messages. Lists are read straight from IndexedDB by the popup and paged in the DOM (100 rows per batch).
 - **Versioning:** all contexts ship in one bundle and update together, so the protocol has no version field. An extension update reloads extension pages; `db.onversionchange` closes stale DB handles.
-- **Validation:** `messages.ts` (SW side) checks `sender.id === chrome.runtime.id` and `sender.url` starts with `chrome.runtime.getURL('')`, then validates the payload shape with hand-written type guards (no schema library). Messages from page scripts are rejected: their `sender.url` is the web page's URL, so the prefix check fails.
+- **Validation:** `messages.ts` (SW side) checks `sender.id === chrome.runtime.id` and `sender.url` starts with `chrome.runtime.getURL('')`, then validates the payload shape with hand-written type guards (no schema library). An unknown message type or a payload that fails its guard gets a `Reply` error, never silence. Messages from page scripts are rejected: their `sender.url` is the web page's URL, so the prefix check fails.
 
 ### 7.3 Messages by area
 
@@ -931,7 +931,7 @@ There is no staging environment: a Web Store item can be uploaded as an unlisted
 
 ### 12.1 Build-time configuration
 
-The extension has no runtime config and no `.env` at runtime. Values are injected by `scripts/build.ts` into the manifests.
+The extension has no runtime config and no `.env` at runtime. Values are injected by `scripts/build.ts` into the manifests. `BUILD_TARGET`, `PRIVACY_POLICY_URL` and `SUPPORT_URL` are also exposed to the bundled code as esbuild defines `__BUILD_TARGET__`, `__PRIVACY_POLICY_URL__` and `__SUPPORT_URL__` (empty strings when unset in a dev build). Code that reads one declares it with `declare const`; if unit tests import that code, `vitest.config.ts` needs the same `define`.
 
 | Name | Purpose | Secret? |
 |---|---|---|
