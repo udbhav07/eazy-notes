@@ -228,11 +228,11 @@ Goal: the user can manage everything locally: see, search and filter notes, swit
 - PRD: M-24, M-25, M-27, M-28, M-29 (local counts), M-31, M-32
 - Architecture refs: §4.4 view names, §6.3 "Popup open / list", "Live updates", §13 Popup speed, Accessibility
 - Role: frontend
-- Depends on: T-3.1, T-3.2, T-3.4
-- Parallel-safe with: T-4.2, T-3.6
+- Depends on: T-3.1, T-3.2, T-3.4, T-4.2's `DB_CHANNEL` move (its first edit; T-4.1 may start once `DB_CHANNEL` exists in `shared/constants.ts`)
+- Parallel-safe with: T-4.2 (after that move), T-3.6
 - Files owned: `src/popup/popup.html` (+ CSS tokens), `src/popup/main.ts`, `src/shared/copy.ts` (adds the version text), `src/popup/views/list.ts`; stubs: `views/settings.ts`, `views/grant.ts`, `views/confirm.ts`; `src/popup/components/header.ts`, `noteRow.ts`, `statusSlot.ts`; `test/unit/popup/list.test.ts`, `test/e2e/popup-list.spec.ts`
 - Steps:
-  1. `main.ts`: move the "eazy-notes v<version>" text T-1.2 left here into `shared/copy.ts`. Read and clear `popupIntent`, route to list/switcher/settings/grant/confirm (stub views), subscribe to `BroadcastChannel('db')`, send `sweep` and clear the badge on open.
+  1. `main.ts`: move the "eazy-notes v<version>" text T-1.2 left here into `shared/copy.ts`. Read and clear `popupIntent`, route to list/switcher/settings/grant/confirm (stub views), subscribe to `BroadcastChannel(DB_CHANNEL)` (imported from `shared/constants.ts`, added by T-4.2), send `sweep` and clear the badge on open.
   2. List: read rows straight from IndexedDB, newest first, render 100 at a time with more on scroll. Filters active/all/failed, labelled "Showing: <active notebook> ▾ / All notebooks / Didn't sync" (`listFilter` is the only popup write). In-memory search over text/title/URL, case-insensitive, debounced 100 ms.
   3. `noteRow`: snippet, source title link (only http/https/file), relative time, ⏳/✓/⚠ icon, each icon with a text label ("Synced", "Waiting to sync", "Sync failed: <reason>. Retry"). `header`: active notebook and waiting/failed counts; the failed count is a link that selects the Didn't sync filter. A ⚙ button opens Settings.
   4. Empty states with the user's actual shortcut. Light/dark via `prefers-color-scheme`, `:focus-visible`.
@@ -244,13 +244,13 @@ Goal: the user can manage everything locally: see, search and filter notes, swit
 - PRD: M-15, M-16, M-17, M-19 (local), M-20 (local), M-21, M-26; Key rules (names, active notebook, deleting a notebook/note, moving an unsynced note)
 - Architecture refs: §6.2, §7.3 Notebooks/Notes, §9.3, §15.2 (Move, Notebook delete)
 - Role: backend (SW)
-- Depends on: T-3.2, T-3.3, T-3.4
-- Parallel-safe with: T-4.1, T-3.5, T-3.6
-- Files owned: `src/sw/notebooks.ts`, `test/integration/notebooks.test.ts`
+- Depends on: T-3.2, T-3.3, T-3.4, T-3.6
+- Parallel-safe with: T-4.1 (once the `DB_CHANNEL` move in step 3 is done), T-3.5
+- Files owned: `src/sw/notebooks.ts`, `src/shared/constants.ts` (moves `DB_CHANNEL = 'db'` here from `sw/save.ts`), `src/sw/save.ts` (imports it), `test/integration/notebooks.test.ts`
 - Steps:
   1. `setActive` (updates `lastUsedAt`), `createNotebook` (rules + unique index → `name-taken`), `renameNotebook` (Inbox guard, queues a `rename` op), `deleteNotebook` (notes → Inbox, Doc links (`docId`, `rangeName`, `contentHash`) cleared, renames dropped, Inbox made active if needed).
   2. `moveNote` (with `newNotebookName` in one message; unsynced → notebook change only; synced → add a `move` op; `same-notebook` error), `deleteNote`/`undoDelete` (5 s, `deletedOp` restored with its `seq`), `sweep`.
-  3. Broadcast `{changed}` after each write and `kick()` the runner where an op was added.
+  3. Do this first, before steps 1-2: move `DB_CHANNEL = 'db'` from `sw/save.ts` to `shared/constants.ts` (T-4.1 waits for it). Then broadcast `{changed}` with it after each write and `kick()` the runner where an op was added.
   4. Integration tests for every Key rule listed above.
 - Done when: required commands pass, and each Key rule in the PRD list above has a test.
 - Commit point: one commit.
@@ -261,12 +261,12 @@ Goal: the user can manage everything locally: see, search and filter notes, swit
 - Role: frontend
 - Depends on: T-4.1, T-4.2, T-3.5, T-3.6 (toast and badge), T-2.2 (R-2 result)
 - Parallel-safe with: T-4.5
-- Files owned: `src/popup/components/notebookPicker.ts` (`notebookPicker({current?, mode, onPick, onCreate})`), `src/popup/components/header.ts` (dropdown), `src/popup/main.ts` (switcher view and `{show:'switcher'}`), `src/sw/commands.ts` (switcher handler), `src/page/switcher.ts` (in-page R-2 fallback switcher), `test/unit/popup/notebookPicker.test.ts`, `test/unit/page/switcher.test.ts`, `test/e2e/switcher.spec.ts`
+- Files owned: `src/popup/components/notebookPicker.ts` (`notebookPicker({current?, mode, onPick, onCreate})`), `src/popup/components/header.ts` (dropdown), `src/popup/main.ts` (switcher view and `{show:'switcher'}`), `src/sw/commands.ts` (switcher handler), `src/page/switcher.ts` (in-page R-2 fallback switcher), `test/unit/popup/notebookPicker.test.ts`, `test/unit/page/switcher.test.ts`, `test/e2e/switcher.spec.ts`, `package.json` and `package-lock.json` (adds `@axe-core/playwright`, first use of axe; T-9.1 reuses it)
 - Steps:
   1. A picker usable in switcher, dropdown and move modes: search box focused on open, typing filters, most recently used first, active notebook highlighted, ↑/↓ move, Enter picks, Esc exits, `Create "<typed text>"` when nothing matches, with inline name errors. After a pick, create or Esc, a hotkey-opened switcher closes the popup; the header dropdown returns to the list.
   2. Switcher hotkey: set `popupIntent {view:'switcher'}` and call `action.openPopup()`, or post `{show:'switcher'}` if the popup is already open. If `openPopup()` rejects, apply the R-2 fallback (Architecture §6.3 "Quick switcher", §18 R-2): the in-page switcher (`src/page/switcher.ts`) drawn top right on scriptable pages; elsewhere the "!" badge and the toast "Click the eazy-notes icon to switch notebooks".
   3. On pick, send `setActive` and toast "Now saving to X" in the tab that had focus.
-  4. E2E: journey 1 (Ctrl+Shift+Y → type "rea" → Enter), create-from-switcher, keyboard only, page selection kept.
+  4. E2E: journey 1 (Ctrl+Shift+Y → type "rea" → Enter), create-from-switcher, keyboard only, page selection kept, plus an axe scan of the picker (installs `@axe-core/playwright`).
 - Done when: required commands pass, including e2e, and the axe scan of the picker has no violations.
 - Commit point: one commit.
 
@@ -584,13 +584,13 @@ Goal: the speed, accessibility, durability and privacy targets are proven by tes
 - PRD: Key rules (Speed, Accessibility, Doesn't break pages); Done means (speed)
 - Architecture refs: §13, §15.3, §18 R-9
 - Role: tests
-- Depends on: M8 complete
+- Depends on: M8 complete, T-4.3 (`@axe-core/playwright` already installed)
 - Parallel-safe with: T-9.2, T-9.3
-- Files owned: `test/e2e/perf.spec.ts`, `test/e2e/a11y.spec.ts`, `test/fixtures/seed.ts`, `package.json` (adds `@axe-core/playwright`)
+- Files owned: `test/e2e/perf.spec.ts`, `test/e2e/a11y.spec.ts`, `test/fixtures/seed.ts`
 - Steps:
   1. Save latency, cold and warm: < 200 ms normal, < 300 ms fallback; the note shows in an open popup within 200 ms (PRD Key rules: Speed).
   2. Popup opens < 300 ms with 5,000 text notes and 500 images seeded.
-  3. Axe scan of list, picker, settings, grant, confirm and welcome, in light and dark.
+  3. Axe scan (reusing the `@axe-core/playwright` that T-4.3 installed) of list, picker, settings, grant, confirm and welcome, in light and dark.
   4. If a target fails, report the number and the likely cause to the lead. Fixing it is a new task.
 - Done when: required commands pass, including e2e, with every target met, or the misses reported with measurements.
 - Commit point: one commit.

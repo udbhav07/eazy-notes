@@ -1,7 +1,7 @@
 import type { CaptureResult } from '../page/capture.ts';
 import { probe, type ProbeFacts } from '../page/probe.ts';
 import { toast } from '../page/ui.ts';
-import { INBOX_ID } from '../shared/constants.ts';
+import { DB_CHANNEL, INBOX_ID } from '../shared/constants.ts';
 import { addedTo, errorMessage, syncFailedAlert, text, type Platform } from '../shared/copy.ts';
 import { getNotebook } from '../shared/db.ts';
 import { saveNote } from '../shared/db.write.ts';
@@ -15,7 +15,6 @@ import { restricted } from './restricted.ts';
 import { kick } from './sync/runner.ts';
 
 const TOP_FRAME = 0;
-const DB_CHANNEL = 'db';
 const CAPTURE_FILE = 'page/capture.js';
 // A focused element with one of these tags hands focus to a frame the probe may not reach.
 const FRAME_TAGS: readonly string[] = ['IFRAME', 'EMBED', 'OBJECT'];

@@ -6,6 +6,7 @@ export const HOUR_MS = 60 * MINUTE_MS;
 export const DAY_MS = 24 * HOUR_MS;
 
 // Database (§5.2)
+export const DB_CHANNEL = 'db';
 export const DB_NAME = 'eazy-notes';
 export const DB_VERSION = 1;
 export const INBOX_ID = 'inbox';

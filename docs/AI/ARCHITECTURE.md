@@ -644,7 +644,7 @@ There is no HTTP API of our own. The interfaces are (a) the internal message pro
 ### 7.1 Style
 
 - **Request/response RPC over `chrome.runtime.sendMessage`** for extension pages → SW. One TypeScript discriminated union in `shared/messages.ts`; `request<T extends Message['type']>(msg)` returns a typed reply. Chosen over long-lived ports because each call is independent and the SW may restart between calls.
-- **Broadcast** (`BroadcastChannel('db')`) for SW → pages change notifications. Fire-and-forget, no reply.
+- **Broadcast** (`BroadcastChannel('db')`, name held in `DB_CHANNEL` in `shared/constants.ts`) for SW → pages change notifications. Fire-and-forget, no reply.
 - **Function injection** (`scripting.executeScript({func, args})`) for SW → page scripts. The function's return value is the response. `capture` is injected first as a file (`{files}`), then called with `{func}` (§6.1 step 5).
 - **Runtime messages with a `target: 'offscreen'` field** for SW ↔ offscreen document.
 - **One port**, `grant`, for the permission request hand-off, because the SW must notice when the popup closes (§8.3).
