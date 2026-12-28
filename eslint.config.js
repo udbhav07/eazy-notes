@@ -55,7 +55,7 @@ export default defineConfig(
   { files: ['src/sw/**'], rules: restrictImports(ANY_POPUP, OFFSCREEN, WELCOME_VIEWER) },
   {
     files: ['src/shared/**'],
-    rules: restrictImports(SW, PAGE, ANY_POPUP, OFFSCREEN, WELCOME_VIEWER),
+    rules: restrictImports(SW, DB_WRITE, PAGE, ANY_POPUP, OFFSCREEN, WELCOME_VIEWER),
   },
   {
     files: ['src/popup/**'],

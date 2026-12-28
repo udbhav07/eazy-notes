@@ -1,20 +1,33 @@
 import { test as base, chromium, type BrowserContext } from '@playwright/test';
-import { resolve } from 'node:path';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 
-const EXTENSION_PATH = resolve(import.meta.dirname, '../../dist/dev');
+const BUILD_PATH = resolve(import.meta.dirname, '../../dist/dev');
 
 type ExtensionFixtures = { context: BrowserContext; extensionId: string };
 
 export const test = base.extend<ExtensionFixtures>({
   // eslint-disable-next-line no-empty-pattern -- Playwright requires a destructured first argument.
   context: async ({}, use) => {
-    // The "chromium" channel uses new headless mode, which can load extensions.
-    const context = await chromium.launchPersistentContext('', {
-      channel: 'chromium',
-      args: [`--disable-extensions-except=${EXTENSION_PATH}`, `--load-extension=${EXTENSION_PATH}`],
-    });
-    await use(context);
-    await context.close();
+    // Chrome for Testing refuses unpacked extensions with oauth2; e2e uses a Google fake, so load a copy without it.
+    const extensionPath = await mkdtemp(join(tmpdir(), 'eazy-notes-e2e-'));
+    try {
+      await cp(BUILD_PATH, extensionPath, { recursive: true });
+      const manifestPath = join(extensionPath, 'manifest.json');
+      const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as Record<string, unknown>;
+      delete manifest.oauth2;
+      await writeFile(manifestPath, JSON.stringify(manifest));
+      // The "chromium" channel uses new headless mode, which can load extensions.
+      const context = await chromium.launchPersistentContext('', {
+        channel: 'chromium',
+        args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
+      });
+      await use(context);
+      await context.close();
+    } finally {
+      await rm(extensionPath, { recursive: true, force: true });
+    }
   },
   extensionId: async ({ context }, use) => {
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));

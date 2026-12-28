@@ -1,16 +1,92 @@
-export type Message = { type: 'getDebugInfo' };
+import type { ErrorCode } from './errors.ts';
 
-// shortcut: code is a plain string until shared/errors.ts defines ErrorCode (Architecture §10.1).
-export type AppErrorShape = { code: string; message: string; retryable: boolean };
+/** Requests from extension pages to the service worker (Architecture §7.2). */
+export type Message =
+  | { type: 'setActive'; notebookId: string }
+  | { type: 'createNotebook'; name: string; makeActive?: boolean }
+  | { type: 'renameNotebook'; notebookId: string; name: string }
+  | { type: 'deleteNotebook'; notebookId: string }
+  | { type: 'moveNote'; noteId: string; notebookId?: string; newNotebookName?: string }
+  | { type: 'deleteNote'; noteId: string }
+  | { type: 'undoDelete'; noteId: string }
+  | { type: 'retryNote'; noteId: string }
+  | { type: 'retryNow' }
+  | { type: 'sweep' }
+  | { type: 'connectGoogle' }
+  | { type: 'disconnectGoogle' }
+  | { type: 'export'; notebookId: string } // a notebook ID, or 'all'
+  | { type: 'getDebugInfo' };
+
+export type MessageType = Message['type'];
+
+export type AppErrorShape = { code: ErrorCode; message: string; retryable: boolean };
 export type Reply<T> = { ok: true; data: T } | { ok: false; error: AppErrorShape };
 
 export type DebugInfo = { version: string };
 
-type ReplyData = { getDebugInfo: DebugInfo };
+/** What each message's successful reply carries. */
+export type ReplyData = {
+  setActive: void;
+  createNotebook: { notebookId: string };
+  renameNotebook: void;
+  deleteNotebook: void;
+  moveNote: void;
+  deleteNote: void;
+  undoDelete: void;
+  retryNote: void;
+  retryNow: void;
+  sweep: void;
+  connectGoogle: void;
+  disconnectGoogle: void;
+  export: void;
+  getDebugInfo: DebugInfo;
+};
 
 /** Sends a message to the service worker and resolves with its typed reply. */
-export function request<K extends Message['type']>(
+export function request<K extends MessageType>(
   message: Extract<Message, { type: K }>,
 ): Promise<Reply<ReplyData[K]>> {
   return chrome.runtime.sendMessage(message);
+}
+
+type Fields = Record<string, unknown>;
+
+const isId = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
+const isOptional = (value: unknown, check: (v: unknown) => boolean): boolean =>
+  value === undefined || check(value);
+const isBoolean = (value: unknown): boolean => typeof value === 'boolean';
+const isString = (value: unknown): boolean => typeof value === 'string';
+const noPayload = (): boolean => true;
+
+/** Hand-written payload guards, one per message type. Names are checked by the service. */
+const payloadGuards: { readonly [K in MessageType]: (m: Fields) => boolean } = {
+  setActive: (m) => isId(m.notebookId),
+  createNotebook: (m) => isString(m.name) && isOptional(m.makeActive, isBoolean),
+  renameNotebook: (m) => isId(m.notebookId) && isString(m.name),
+  deleteNotebook: (m) => isId(m.notebookId),
+  // Exactly one target: an existing notebook, or a name to create (§6.2).
+  moveNote: (m) =>
+    isId(m.noteId) &&
+    (m.notebookId === undefined) !== (m.newNotebookName === undefined) &&
+    isOptional(m.notebookId, isId) &&
+    isOptional(m.newNotebookName, isString),
+  deleteNote: (m) => isId(m.noteId),
+  undoDelete: (m) => isId(m.noteId),
+  retryNote: (m) => isId(m.noteId),
+  retryNow: noPayload,
+  sweep: noPayload,
+  connectGoogle: noPayload,
+  disconnectGoogle: noPayload,
+  export: (m) => isId(m.notebookId),
+  getDebugInfo: noPayload,
+};
+
+const isMessageType = (value: unknown): value is MessageType =>
+  typeof value === 'string' && Object.hasOwn(payloadGuards, value);
+
+/** True when `value` is a known message type whose payload passes its guard. */
+export function isMessage(value: unknown): value is Message {
+  if (typeof value !== 'object' || value === null) return false;
+  const fields = value as Fields;
+  return isMessageType(fields.type) && payloadGuards[fields.type](fields);
 }
