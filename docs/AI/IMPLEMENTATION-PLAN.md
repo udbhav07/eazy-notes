@@ -443,11 +443,11 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
 - Role: full-stack
 - Depends on: T-7.1, T-7.5, T-4.5, T-2.1, T-2.3 (R-25 result)
 - Parallel-safe with: T-7.6
-- Files owned: `src/sw/google/auth.ts`, `src/popup/components/googleSection.ts`, `test/integration/auth.test.ts`, `test/e2e/google-connect.spec.ts`
+- Files owned: `src/sw/google/auth.ts`, `src/popup/components/googleSection.ts`, `src/shared/constants.ts` (scope, revoke URL, Drive folder URL), `src/shared/errors.ts` and `src/shared/copy.ts` (new connect `ErrorCode`s and strings, additions only), `src/shared/storage.ts` (`wrongAccountEmail`), `test/unit/popup/settings.test.ts`, `test/integration/auth.test.ts`, `test/e2e/google-connect.spec.ts`
 - Steps:
-  1. Connect: interactive token, `drive.file` scope check, `about.get`; a different `permissionId` clears folder/Doc IDs and `docCache`. Find or create the eazy-notes folder (`ensureFolder()`) right away, so "Open Drive folder" works straight after connecting, then kick sync. Set `google` state and broadcast. Errors from §8.1.
+  1. Connect: interactive token, `drive.file` scope check, `about.get`; a different `permissionId` clears notebook `docId`s, `folderId`/`screenshotsFolderId` and `docCache` (§8.1). Find or create the eazy-notes folder (`ensureFolder()`) right away, so "Open Drive folder" works straight after connecting, then kick sync. Set `google` state and broadcast. Errors from §8.1, each with its own `ErrorCode`; a cancelled connect is not an error.
   2. Account check on startup, sign-in change and once per run. A mismatch pauses with the "different Google account" message.
-  3. Disconnect: wait for the running op → clean `pendingDriveFiles` → revoke (failure ignored) → clear cached tokens → disconnected. Local data untouched.
+  3. Disconnect: set `disconnected` first, wait for the running op (`whenIdle()` from T-7.6's runner) → clean `pendingDriveFiles` → revoke (plain fetch with timeout, failure ignored; §8.4) → clear cached tokens → disconnected. Local data untouched.
   4. Google section: Connect / Disconnect / Reconnect, email, states, and an "Open Drive folder" link.
   5. Tests with the fake. E2E connect/disconnect with the fake via request interception, stubbing `chrome.identity` (e2e loads the extension without `oauth2`, Architecture §15.3).
 - Done when: required commands pass, including e2e. Tokens are never stored or logged.
@@ -477,8 +477,8 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
 - Files owned: `src/sw/sync/runner.ts`, `src/sw/sync/ops.ts` (text append), `test/integration/runner.test.ts`, `test/integration/appendText.test.ts`
 - Steps:
   1. Single-flight `kick()` with a rerun flag. At the start of each run: clean up `pendingDriveFiles`, then account check.
-  2. Head = lowest `seq` in ready/waiting/running. Missing note → drop, deleted note → park. Persist `running` before any network call. Count kills on restart. Schedule `chrome.alarms` at `nextAt`. Drive-full recheck every 30 min.
-  3. Text append (§6.4): ensure folder/Doc, cached end state with revision check, lost-reply check through the named range, build + `batchUpdate`, up to 3 rebuilds on a revision conflict (§10.2), update note + op + `docCache` in one transaction, 80% notice, notebook changed mid-write → add a move op. Recreate a trashed Doc/folder and add a notice.
+  2. Head = lowest `seq` in ready/waiting/running. Missing note → drop, deleted note → park. Persist `running` before any network call; `attempts++` and `firstTriedAt` are set only when a counted failure is recorded (§10.3). Count kills on restart. Check `google.status` before each op and export `whenIdle()` (used by disconnect, §8.4). Schedule `chrome.alarms` at `nextAt`. Drive-full recheck every 30 min.
+  3. Text append (§6.4): ensure folder/Doc, cached end state with revision check, lost-reply check through the named range (when `attempts>0`, `kills>0` or a `lastReason` is set), set `ctx.step` (`docInsert`/`imageShare`/`other`) for the classifier, build + `batchUpdate`, up to 3 rebuilds on a revision conflict (§10.2), update note + op + `docCache` in one transaction, 80% notice (once, when an append crosses it), notebook changed mid-write → add a move op. Recreate a trashed Doc/folder (at most once per op) and add a notice. Waits under 30 s use `setTimeout`; `sync` stays the only alarm.
   4. Write `errorLog` entries and call the `alerts.ts` stubs on transitions to ⚠/driveFull. Broadcast changes.
   5. Integration tests from §15.2: ordering, transient holds the head, permanent moves on, limits, killed op, park/drop, global pause, Drive full, lost reply without a duplicate, conflict ×3, offline journey 4 (5 notes reach the Doc in order). Also run `buildAppend`/`buildRemove` end to end against `googleFake`, passing the Doc's content width as `contentWidthPt`.
 - Done when: required commands pass, and every §15.2 runner case passes.
@@ -492,7 +492,7 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
 - Parallel-safe with: T-7.9, T-7.10
 - Files owned: `src/sw/sync/ops.ts` (image append), `test/integration/appendImage.test.ts`
 - Steps:
-  1. `generateIds` → add to `pendingDriveFiles` → upload a scaled copy (≤ 2× Doc width, ≤ 25 MP; original untouched) → share → `insertInlineImage` + named range sized from `imageWidthCss` → delete the file → remove the record.
+  1. `generateIds` → add to `pendingDriveFiles` → upload a scaled copy (≤ 2× Doc width, ≤ 25 MP; original untouched) → share (set `ctx.step='imageShare'` around this call) → `insertInlineImage` + named range sized from `imageWidthCss` → delete the file → remove the record.
   2. Use the image URI in §6.4 (R-5 result), never the `?alt=media` URL.
   3. Tests: normal flow, crash after upload → cleanup on the next run, org blocks sharing → per-note ⚠.
 - Done when: required commands pass. No test leaves a shared file in the fake after the next run.

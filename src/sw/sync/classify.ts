@@ -79,6 +79,9 @@ export function classify(input: ClassifyInput): Verdict {
   if (isNetworkError(error)) {
     return error.kind === 'timeout' ? countedTransient(input, backoffMs) : uncounted(input);
   }
+  if (error instanceof AppError && error.code === 'google-bad-image') {
+    return { kind: 'permanent', reason: 'google-bad-image' };
+  }
   if (!isGoogleError(error)) return countedTransient(input, backoffMs);
 
   const { status, reason, retryAfter, message } = error;

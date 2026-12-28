@@ -63,6 +63,12 @@ describe('classify: §10.2 categories', () => {
       {},
       { kind: 'pause', reason: 'google-not-connected' },
     ],
+    [
+      'corrupt or missing image: permanent at once',
+      new AppError('google-bad-image'),
+      {},
+      permanent('google-bad-image'),
+    ],
     ['not found: 404', google(404), {}, { kind: 'recreate' }],
     [
       'not found: 403 PERMISSION_DENIED without a reason (Docs)',

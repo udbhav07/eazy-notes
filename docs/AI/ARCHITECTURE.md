@@ -564,7 +564,7 @@ sequenceDiagram
         R->>DB: no head → confirm empty in the same tx, clear the sync alarm, stop
         R->>R: note missing → drop op · note deleted → park op in note.deletedOp
         R->>R: head.nextAt > now → set alarm(nextAt) (+ setTimeout if < 30 s and SW awake; alarms have a 30 s minimum), stop
-        R->>DB: head.status=running, attempts++ (undone if the fetch fails as offline, §10.3), firstTriedAt ??= now
+        R->>DB: head.status=running (attempts++ and firstTriedAt ??= now happen only when a counted failure is recorded, §10.3)
         R->>G: run op (append / move / rename)
         G->>D: fetch … (25 s timeout, rate-limited)
         D-->>G: response
@@ -594,7 +594,7 @@ sequenceDiagram
     else
         O->>DO: full get (field mask below) → endIndex, endsEmpty
     end
-    opt op.attempts > 1 (lost-reply check)
+    opt op.attempts > 0 or op.kills > 0 or op.lastReason set (lost-reply check)
         O->>DO: get(fields=namedRanges) → has en_<noteId>_<seq>? → mark synced, done
     end
     O->>B: buildAppend(state, sanitisedText, rangeName)
@@ -603,7 +603,7 @@ sequenceDiagram
     alt revision conflict
         O->>O: refetch state and rebuild (max 3), then transient
     end
-    O->>O: update docCache · note synced · if endIndex > 80% limit → notice (M-47)
+    O->>O: update docCache · note synced · if this append crosses 80% of the limit → docAlmostFull notice, once (M-47)
     O->>O: if note.notebookId changed during the write → add move op
 ```
 
@@ -747,14 +747,14 @@ sequenceDiagram
     SW->>SW: drive.file in grantedScopes? else error "permission not granted"
     SW->>D: about.get(user.emailAddress, user.permissionId)
     D-->>SW: email, permissionId
-    SW->>SW: permissionId differs from stored? → clear folder/Doc IDs + docCache
+    SW->>SW: permissionId differs from stored? → clear every notebook's docId, folderId/screenshotsFolderId and docCache
     SW->>SW: google = {connected, email, permissionId}
     SW->>D: ensureFolder() (find or create the eazy-notes folder now, so "Open Drive folder" works right away, M-37, M-38; if it fails, connect still succeeds and the runner retries it on the first op, §10)
     SW-->>PO: ok
     SW->>SW: kick sync
 ```
 
-Errors shown: "Sign in to Chrome first" (no Chrome account), "Chrome sign-in is turned off on this device" (policy), cancelled (no message, state back to disconnected).
+Errors shown: "Sign in to Chrome first" (no Chrome account), "Chrome sign-in is turned off on this device" (policy), "permission not granted" (`drive.file` missing). Cancelled is not an error: no message, state back to disconnected. Each error has its own `ErrorCode` (`google-no-chrome-account`, `google-sign-in-disabled`, `google-not-granted`, §10.1) so the popup can tell them apart; `errorText` maps them to the `connectError.*` strings. Notes keep their own `docId`/`rangeName` after an account switch: a move or remove from them fails as not found, and §10.2 then skips the removal. Disconnect keeps `permissionId` and `folderId`, so the next connect can tell that the account changed.
 
 ### 8.2 Ongoing auth and account checks (M-43, P-17, P-19)
 
@@ -773,7 +773,7 @@ Chrome shows the optional-permission prompt only after a click inside the extens
 
 ### 8.4 Disconnect (M-45)
 
-Wait for the running op to finish → delete everything in `pendingDriveFiles` → `POST /revoke` (failure ignored) → `identity.clearAllCachedAuthTokens()` → `status='disconnected'`. Local notes, queue and Docs are untouched; queued and newly saved notes stay `pending` and sync after the next connect.
+`status='disconnected'` is set first, so the runner starts no new op (it checks `google.status` before each op). Then wait for the running op to finish (`whenIdle()` exported by `sync/runner.ts`) → delete everything in `pendingDriveFiles` → `POST /revoke` (failure ignored) → `identity.clearAllCachedAuthTokens()`. The revoke is a plain `fetch` with `AbortSignal.timeout(GOOGLE_REQUEST_TIMEOUT_MS)`, not through `google/client.ts`: it takes no Bearer token and shouldn't use up a write token. Local notes, queue and Docs are untouched; queued and newly saved notes stay `pending` and sync after the next connect.
 
 ---
 
@@ -847,6 +847,7 @@ type ErrorCode =
   | 'note-not-found' | 'notebook-not-found' | 'undo-expired'
   // Google
   | 'google-not-connected' | 'google-reconnect' | 'google-wrong-account' | 'google-drive-full'
+  | 'google-no-chrome-account' | 'google-sign-in-disabled' | 'google-not-granted'
   | 'google-doc-too-big' | 'google-bad-image' | 'google-sharing-blocked' | 'google-retry-limit'
   | 'offline'
   // export / internal
@@ -888,9 +889,10 @@ User-facing text for each code lives in `shared/copy.ts` (one table, unit-tested
 | Offline | Fetch rejected while `navigator.onLine === false`, or `TypeError` before any response → no `attempts++`, no `firstTriedAt`; retry on the next alarm or popup open (the SW never receives `online`, R-10) |
 | Timeouts | Always count (so a stuck upload can't block the queue forever) |
 | Revision conflict | Refetch + rebuild up to 3× within one attempt |
+| Recreate | A Doc/folder is recreated at most once per op; a second not-found in the same op backs off as transient |
 | Manual | Retry (note) → new `seq` at the end, note shows ⏳ at once; Retry now (header) → clear `pausedReason`/`nextAt` and kick |
 
-The classifier is one pure function (`sync/classify.ts`) with a table test covering every row above. It is called only on errors, so its verdict has no success case: `transient` (with `nextAt` and whether the attempt counts), `permanent` (with a `SyncReason`), `pause` (with the reason and, for Drive full, the recheck time), `recreate` or `revisionConflict`. Its input is the error, the op counters, `now`, a `step` (`docInsert` \| `imageShare` \| `other`) and the `rebuilds` already done in this attempt. The step tells apart a Docs insert's `FAILED_PRECONDITION` (request too large, `google-doc-too-big`) from a 403 on image sharing (org blocks link sharing); `rebuilds` caps revision rebuilds at 3.
+The classifier is one pure function (`sync/classify.ts`) with a table test covering every row above. It is called only on errors, so its verdict has no success case: `transient` (with `nextAt` and whether the attempt counts), `permanent` (with a `SyncReason`), `pause` (with the reason and, for Drive full, the recheck time), `recreate` or `revisionConflict`. Its input is the error, the op counters, `now`, a `step` (`docInsert` \| `imageShare` \| `other`) and the `rebuilds` already done in this attempt. The op reports the call that failed (`ctx.step`) for the classifier. The step tells apart a Docs insert's `FAILED_PRECONDITION` (request too large, `google-doc-too-big`) from a 403 on image sharing (org blocks link sharing); `rebuilds` caps revision rebuilds at 3.
 
 Docs replies carry no `errors[0].reason`, so the classifier keys them on `apiStatus`: 400 `FAILED_PRECONDITION` on an insert → per-note permanent too large; 403 `PERMISSION_DENIED` with no reason → recreate. Exception: a message about insufficient authentication scopes → global pause, reconnect. `classify.ts` keeps structural copies of `GoogleError`/`NetworkError` (matched on `name`) because the pure-module rule (§4.3) bans importing `sw/google/client.ts`; its tests use the real classes, so drift fails them.
 
@@ -914,7 +916,7 @@ Docs replies carry no `errors[0].reason`, so the classifier keys them on `apiSta
 | Sync triggers | New queue op; `chrome.alarms` at `nextAt`; `runtime.onStartup`; popup open (`sweep` also kicks); Retry / Retry now. |
 | Ordering | One global FIFO by `seq`; offline notes drain in save order once online (journey 4). ~1 write/s → 100 notes in ~2–3 minutes. |
 | Conflict resolution | **There is no two-way conflict**: Docs never flow back (D-18). The only "conflicts" are (a) the user editing the Doc between our reads and writes → `requiredRevisionId` rejects the write → refetch end state and rebuild; (b) a move whose source text the user edited or deleted → leave the old Doc alone and still append to the new one (Key rules). |
-| Duplicates after lost replies | Before re-running an append with `attempts > 1`, look for its named range in the Doc; found → mark synced (P-14). |
+| Duplicates after lost replies | Before re-running an append that has `attempts > 0`, `kills > 0` or a `lastReason` (it may have reached Google), look for its named range in the Doc; found → mark synced (P-14). |
 | Crash / restart mid-op | `running` was persisted → on SW start, `kills++` and treated as transient. Screenshots left public are deleted from `pendingDriveFiles` at the next run. |
 | What the user sees offline | Each new note shows ⏳ "Waiting to sync"; header "Offline · N waiting". No alerts (they're only for ⚠ and Drive full). |
 | What the user sees during sync | Header "Syncing N…"; rows flip ⏳ → ✓ live via BroadcastChannel. |

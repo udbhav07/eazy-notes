@@ -257,7 +257,7 @@ describe('text append', () => {
     expect(result.follow).toEqual([{ kind: 'move', noteId: 'a' }]);
   });
 
-  it('throws notebook-not-found for a missing notebook and internal for kinds not built yet', async () => {
+  it('throws notebook-not-found for a missing notebook and internal for ops not built yet', async () => {
     await saveNote(note('a', 'one'));
     const op = (await getQueueHead())!;
     await expect(
@@ -266,7 +266,7 @@ describe('text append', () => {
       code: 'notebook-not-found',
     });
     await expect(
-      runOp(op, { ...note('a', 'one'), type: 'image' }, { checkedDocs: new Set() }),
+      runOp({ ...op, kind: 'move', noteId: 'a' }, note('a', 'one'), { checkedDocs: new Set() }),
     ).rejects.toMatchObject({ code: 'internal' });
   });
 
