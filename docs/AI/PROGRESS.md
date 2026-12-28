@@ -16,7 +16,6 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 | Task ID | Owner (agent name) | Started | Notes |
 |---|---|---|---|
 | T-7.4 | fs-7-4 | 2026-12-28 | Started after T-7.5 (7bdeb67) |
-| T-7.6 | bd-7-1 | 2026-12-28 | Started after T-7.5; one commit planned |
 
 ## Task board
 
@@ -51,7 +50,7 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 ### M6 — Copy fallback
 - [x] T-6.1 — Offscreen document and clipboard (commit: 35a17f3)
 - [x] T-6.2 — Fallback save modes A and B (commit: dc26d9f)
-- [x] T-6.3 — Clipboard permission hand-off (commit: see next entry)
+- [x] T-6.3 — Clipboard permission hand-off (commit: 525a043)
 
 ### M7 — Google Docs sync
 - [x] T-7.1 — Google fake and HTTP client (commit: 9d1b87a)
@@ -59,7 +58,7 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 - [x] T-7.3 — Doc request builders (commit: 6710a8e)
 - [ ] T-7.4 — Google connect, disconnect and account checks
 - [x] T-7.5 — Drive and Docs adapters (commit: 7bdeb67)
-- [ ] T-7.6 — Sync runner and text append
+- [x] T-7.6 — Sync runner and text append (commit: see next entry)
 - [ ] T-7.7 — Image append and public-link cleanup
 - [ ] T-7.8 — Move and rename sync ops
 - [ ] T-7.9 — Sync status in the popup
