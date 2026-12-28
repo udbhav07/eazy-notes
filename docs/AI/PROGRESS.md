@@ -3,14 +3,14 @@
 Live status log. Read this first. Only the lead edits this file; teammates report to the lead and never write here (see `CLAUDE.md` § Team). The lead updates it after every committed task, blocker and decision, and commits it in batches: at the end of each milestone, or when a blocker or decision needs to be on record. Requirements and design stay in [PRD.md](PRD.md) and [ARCHITECTURE.md](ARCHITECTURE.md); refer to them by ID here.
 
 ## Current status
-- Milestone: 3 — Contracts and local text save (in progress)
+- Milestone: 3 — Contracts and local text save (done, waiting for the user's review)
 - Last updated: 2026-12-07
-- Summary: M1 and M2 done. T-2.1: dev ID matches the store item, OAuth client set. T-2.2 and T-2.3: every risk works or uses its §18 fallback (R-10); R-5, R-20, R-21 pass, so nothing is escalated. Five spike decisions carried to the docs.
+- Summary: M3 done. Selected text saves to the active notebook with Ctrl/⌘+Shift+X or right-click, in one transaction, with a toast or badge after commit; works offline with no Google. Local headless e2e fixed (Chrome for Testing rejects unpacked extensions with `oauth2`). Eight M3 decisions logged and carried to the docs. Fallback A/B pages (Docs, PDFs, cross-site frames) show an interim message until T-6.2.
 
 ## Active work
 | Task ID | Owner (agent name) | Started | Notes |
 |---|---|---|---|
-| T-3.6 | fs-3-6 (fullstack-dev) | 2026-12-07 | — |
+| — | — | — | — |
 
 ## Task board
 
@@ -29,7 +29,7 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 - [x] T-3.3 — Pure helpers: names, sanitize, crop, restricted URLs (commit: ea9def8)
 - [x] T-3.4 — Manifest permissions, listeners and install (commit: c138a7f)
 - [x] T-3.5 — Page scripts: probe, capture, toast (commit: ad8d7d2)
-- [~] T-3.6 — Save-text slice
+- [x] T-3.6 — Save-text slice (commit: 0fe1f72)
 
 ### M4 — Popup and notebooks (local)
 - [ ] T-4.1 — Popup shell and note list
@@ -121,6 +121,7 @@ Required by IMPLEMENTATION-PLAN M2 (Architecture §18). A fallback listed in §1
 | 2026-12-07 | Probe `isCanvasLike` = the focused element is a `CANVAS`, OR (the frame URL is `about:blank`/`about:srcdoc` AND the focused element is editable (contenteditable/textarea) AND the selection is empty). Accepted edge: old iframe editors (TinyMCE/CKEditor 4 in an about:blank frame) with an empty selection get fallback A instead of "Nothing selected". Also, `capture` needs Turndown, so it ships as the `page/capture.js` file: the SW injects it with `executeScript({files})`, then calls `globalThis.eazyNotesCapture()` with `{func}` in the chosen frame. `probe` and `toast` stay self-contained funcs. Affects T-3.5, T-3.6, T-6.2. | §6.1 step 4 sends Docs' focused about:blank frame to fallback A, but Docs' focused element there is a contenteditable text sink with an empty selection, not a CANVAS, and the doc also says "an empty selection in a contenteditable is not canvas-like". Raised by fe-3-5 on T-3.5. | ARCHITECTURE §6.1 steps 3–5; IMPLEMENTATION-PLAN T-3.5 step 4 | ARCHITECTURE §4.2, §6.1 diagram and steps 3–5, §7.1; IMPLEMENTATION-PLAN T-3.5 step 4, T-3.6 step 2, T-6.2 step 1; edge accepted by the user, PRD unchanged (2026-12-07) |
 | 2026-12-07 | Sweep runs on `onStartup` and on popup open (`sweep` message) only, not on every SW wake, and there is no `sweep` alarm (the dead branch in `sw/commands.ts` was removed). | R-9: sweep scans every note row, which would add DB work to every cold save; deleted notes are already hidden by `deletedAt`. Raised in the T-3.4 review. | ARCHITECTURE §6.3 "Scheduled work" ("also run on SW start", sweep alarm) | ARCHITECTURE §6.3 Scheduled work and Install / startup rows (2026-12-07) |
 | 2026-12-07 | T-3.4 also edits `src/shared/copy.ts` (adds `inboxName`), `test/unit/sw/commands.test.ts` (new) and `scripts/build.ts` + `test/unit/scripts/build.test.ts` (drop `oauth2` from the built manifest when `OAUTH_CLIENT_ID` is empty). | CLAUDE.md: user-facing strings go in copy.ts; coding-guidelines T0: commands.ts needs a unit test; the manifest now always has `oauth2.scopes`, and Chrome rejects `oauth2` without a client_id, so a fresh-clone dev build would fail to load. No running task owns these files. | IMPLEMENTATION-PLAN T-3.4 Files owned; ARCHITECTURE §12.1 (oauth2 omitted when no client ID) | IMPLEMENTATION-PLAN T-3.4 Files owned; ARCHITECTURE §12.1 (2026-12-07) |
+| 2026-12-07 | Until T-6.2 (M6) exists, a fallback A/B outcome from `decide()` saves nothing and shows the toast `errorMessage('clipboard-denied')` ("Can't read the selection here. Use right-click → Save to eazy-notes"), or "!" when no toast is possible. T-6.2 replaces this. | The docs don't say what M3 shows for a fallback outcome; right-click works on those pages in M3 (`info.selectionText`), so the message is true. Raised by fs-3-6 on T-3.6. | none (interim; T-6.2 already defines the final behaviour) | no change needed |
 
 ## Deviations from docs
 Anything built differently from PRD.md or ARCHITECTURE.md, and why. Each one needs the user's approval. Pre-approved §18 fallbacks go under Spike results, not here; a fallback that changes what a doc says also gets a Decisions row.
@@ -130,5 +131,4 @@ Anything built differently from PRD.md or ARCHITECTURE.md, and why. Each one nee
 | — | — | — | — | — | — |
 
 ## Next up
-1. T-3.6 — Save-text slice (in progress)
-2. M3 review by the user, then M4 (T-4.1 first). T-4.3 also adds a commands.test.ts case for the `switch-notebook` route (T-3.4 review nit).
+1. User reviews M3, then M4: T-4.1 — Popup shell and note list and T-4.2 — Notebook and note services. T-4.3 also adds a commands.test.ts case for the `switch-notebook` route (T-3.4 review nit). T-4.1 moves the BroadcastChannel name `DB_CHANNEL` from `sw/save.ts` into `shared/constants.ts` when the popup starts listening (T-3.6 review nit).
