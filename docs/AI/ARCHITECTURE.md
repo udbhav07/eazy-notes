@@ -128,6 +128,7 @@ eazy-notes/
 │   ├── manifest.base.json       everything shared by both manifests
 │   ├── manifest.dev.json        overlay: adds "key" (pins the extension ID for the OAuth client)
 │   ├── manifest.store.json      overlay: no "key" (the Web Store rejects it)
+│   ├── icons/                   icon-16/32/48/128.png (placeholders until T-9.4); the build copies them to icons/ in the output
 │   ├── sw/                      service worker: the only writer
 │   │   ├── index.ts             top-level listener registration ONLY (synchronous)
 │   │   ├── install.ts           onInstalled: menus, DB open/migrate, Inbox, welcome tab
@@ -190,7 +191,7 @@ eazy-notes/
 │   ├── fakes/googleFake.ts      in-memory Drive + Docs
 │   └── fixtures/                previous-version DB snapshots, HTML selections, images
 ├── site/                        privacy policy (GitHub Pages)
-├── scripts/                     build.ts (bundles, manifests, budgets), zip.ts (store package)
+├── scripts/                     build.ts (bundles, manifests, icon copy, budgets), zip.ts (store package)
 ├── .github/workflows/ci.yml
 ├── .nvmrc  package.json  package-lock.json  tsconfig.json  eslint.config.js  .prettierrc
 └── dist/                        build output (git-ignored): dev/, store/, store.zip
@@ -351,11 +352,11 @@ Indexes: `byNotebookCreated` `[notebookId, createdAt]` (active-notebook list, ex
 | `settingsVersion` | number | Migration marker (NFR-13). |
 | `activeNotebookId` | string | Active notebook (M-17). Checked on every save; missing → `'inbox'` (Key rules). |
 | `listFilter` | `'active' \| 'all' \| 'failed'` | Popup list filter (M-28). The only key the popup writes. |
-| `google` | `{status: 'disconnected'\|'connecting'\|'connected'\|'reconnect', email?, permissionId?, folderId?, screenshotsFolderId?, pausedReason?: 'driveFull'}` | Connection state (M-29, M-33, M-43). `permissionId` detects a different Chrome account (P-17). |
+| `google` | `{status: 'disconnected'\|'connecting'\|'connected'\|'reconnect', email?, permissionId?, folderId?, screenshotsFolderId?, wrongAccountEmail?, pausedReason?: 'driveFull'}` | Connection state (M-29, M-33, M-43). `permissionId` detects a different Chrome account (P-17). |
 | `docCache` | `Record<notebookId, {docId, revisionId, endIndex, endsEmpty}>` | Avoids reading the whole Doc on every append. Invalidated by revision mismatch. |
 | `lastExportAt` | number | Set only by a completed all-notebooks export (M-35, D-27). |
 | `pendingAlerts` | `{syncFailed?: number, driveFull?: true}` | Second line on the next save toast; cleared after shown (M-53). |
-| `notices` | `{id, kind, notebookId?, at}[]` | One-time banners, dismissible: Doc recreated (M-46), Doc almost full (M-47), organisation blocks sharing. Max 20. |
+| `notices` | `{id, kind, notebookId?, at}[]` | One-time banners, dismissible: Doc recreated (M-46), Doc almost full (M-47), organisation blocks sharing. Max 20. The runner adds the `sharingBlocked` notice, once per notebook, when an op ends as `google-sharing-blocked`. The popup may not write this key (it writes only `listFilter`), so it dismisses a banner with the `dismissNotice` message (§7.3). |
 | `errorLog` | `{at, opKind, errorClass, code}[]` | Last 20 sync errors for "Copy debug info" (M-52). Never content, titles, URLs or tokens. |
 | `fallbackEnabled` | boolean | Mirrors whether the user turned on the copy fallback switch; truth is `permissions.contains`. Only the SW writes it: `true` on `permissions.onAdded`, `false` on `permissions.onRemoved` (the popup can't, because Chrome's prompt closes it). Off means a fallback hotkey shows "Can't read the selection here…" with no prompt and no clipboard read. |
 
@@ -686,7 +687,7 @@ type AppErrorShape = { code: ErrorCode; message: string; retryable: boolean };
 |---|---|---|
 | Notebooks | `setActive`, `createNotebook`, `renameNotebook`, `deleteNotebook` | Name rules + uniqueness enforced in the SW and by the `byNameKey` unique index. Inbox guarded. |
 | Notes | `moveNote`, `deleteNote`, `undoDelete`, `sweep` | `undoDelete` valid ≤ 5 s after delete. |
-| Sync | `retryNote`, `retryNow` | `retryNote` re-adds the op with a new `seq` (end of the Doc, M-42). `retryNow` clears pause/backoff and kicks. |
+| Sync | `retryNote`, `retryNow`, `dismissNotice` | `dismissNotice {noticeId}` removes that entry from `notices` (the SW is the only writer); an unknown id is a no-op. `retryNote` re-adds the op with a new `seq` (end of the Doc, M-42). `retryNow` clears pause/backoff and kicks. |
 | Google | `connectGoogle`, `disconnectGoogle` | Interactive auth must start from a user click → sent from popup/welcome only. |
 | Export / support | `export`, `getDebugInfo` | `getDebugInfo` returns a structured `DebugInfo` object (`version` plus the §14 Debug info fields), never note content, titles, URLs or tokens. The popup turns it into text (pretty-printed JSON) for "Copy debug info", so new fields need no popup change. |
 | SW → offscreen | `clipboardRead`, `clipboardWrite`, `buildExport`, `revoke` | Offscreen accepts messages only from the SW (`sender.url` is the SW script). The request and reply types (`OffscreenRequest`/`OffscreenReply`) live in `shared/messages.ts`: `sw/` and `offscreen/` may not import each other (§4.3). |
@@ -826,6 +827,8 @@ PRD defines one role, **User**, who can do everything. There is no role field an
 | `clipboardWrite`, `offscreen` | Copy fallback, clipboard restore, export zip (M-06, M-34) | No |
 | `clipboardRead` (**optional**) | Read copied text (M-06–M-08) | Only when the user allows it: "Read data you copy and paste" |
 
+Icons: manifest `icons` and `action.default_icon` both point to `icons/icon-{16,32,48,128}.png`, copied by `scripts/build.ts` from `src/icons/`. Notifications need a loadable `iconUrl` (§14), so without them no alert could show. No permission is involved.
+
 Manifest commands: `save-selection` (Ctrl/⌘+Shift+X), `screenshot` (Ctrl/⌘+Shift+S), `switch-notebook` (Ctrl/⌘+Shift+Y), `_execute_action` (no default key; the user can set one).
 
 No host permissions, no content scripts. If prototype check 4 shows Google API `fetch` needs one, add `https://www.googleapis.com/*` only, and update the store permission reasons (M-50).
@@ -892,7 +895,7 @@ User-facing text for each code lives in `shared/copy.ts` (one table, unit-tested
 | Recreate | A Doc/folder is recreated at most once per op; a second not-found in the same op backs off as transient |
 | Manual | Retry (note) → new `seq` at the end, note shows ⏳ at once; Retry now (header) → clear `pausedReason`/`nextAt` and kick |
 
-The classifier is one pure function (`sync/classify.ts`) with a table test covering every row above. It is called only on errors, so its verdict has no success case: `transient` (with `nextAt` and whether the attempt counts), `permanent` (with a `SyncReason`), `pause` (with the reason and, for Drive full, the recheck time), `recreate` or `revisionConflict`. Its input is the error, the op counters, `now`, a `step` (`docInsert` \| `imageShare` \| `other`) and the `rebuilds` already done in this attempt. The op reports the call that failed (`ctx.step`) for the classifier. The step tells apart a Docs insert's `FAILED_PRECONDITION` (request too large, `google-doc-too-big`) from a 403 on image sharing (org blocks link sharing); `rebuilds` caps revision rebuilds at 3.
+`AppError('google-bad-image')` (thrown by the image op for an image that is corrupt, not a PNG, truncated or missing) is classified as per-note permanent `google-bad-image`: the note fails at once, with no retries. The classifier is one pure function (`sync/classify.ts`) with a table test covering every row above. It is called only on errors, so its verdict has no success case: `transient` (with `nextAt` and whether the attempt counts), `permanent` (with a `SyncReason`), `pause` (with the reason and, for Drive full, the recheck time), `recreate` or `revisionConflict`. Its input is the error, the op counters, `now`, a `step` (`docInsert` \| `imageShare` \| `other`) and the `rebuilds` already done in this attempt. The op reports the call that failed (`ctx.step`) for the classifier. The step tells apart a Docs insert's `FAILED_PRECONDITION` (request too large, `google-doc-too-big`) from a 403 on image sharing (org blocks link sharing); `rebuilds` caps revision rebuilds at 3.
 
 Docs replies carry no `errors[0].reason`, so the classifier keys them on `apiStatus`: 400 `FAILED_PRECONDITION` on an insert → per-note permanent too large; 403 `PERMISSION_DENIED` with no reason → recreate. Exception: a message about insufficient authentication scopes → global pause, reconnect. `classify.ts` keeps structural copies of `GoogleError`/`NetworkError` (matched on `name`) because the pure-module rule (§4.3) bans importing `sw/google/client.ts`; its tests use the real classes, so drift fails them.
 
@@ -920,7 +923,8 @@ Docs replies carry no `errors[0].reason`, so the classifier keys them on `apiSta
 | Crash / restart mid-op | `running` was persisted → on SW start, `kills++` and treated as transient. Screenshots left public are deleted from `pendingDriveFiles` at the next run. |
 | What the user sees offline | Each new note shows ⏳ "Waiting to sync"; header "Offline · N waiting". No alerts (they're only for ⚠ and Drive full). |
 | What the user sees during sync | Header "Syncing N…"; rows flip ⏳ → ✓ live via BroadcastChannel. |
-| Not connected | Notes are `pending` with "will sync when you connect"; backup reminder shown (M-35). |
+| Not connected | Notes are `pending` with "will sync when you connect"; backup reminder shown (M-35). The header always shows the state with **Connect**, also when N = 0 (then "Not connected"). |
+| Access lost (reconnect) | The header line always starts "Reconnect Google". The only stored reason is the wrong-account email (`google.wrongAccountEmail`, set by the §8.2 account check): when set, the wrong-account text follows; other auth failures show no reason, and no other reason is stored. |
 
 ---
 
@@ -992,7 +996,7 @@ There is no telemetry (NFR-4), so "monitoring" means making problems visible to 
 | Debug info | Generated on "Copy debug info" (M-52) | On demand | Extension version, Chrome version, OS, `google.status`, queue counts by status, `pausedReason`, `errorLog`, DB schema version. Never note content. |
 | Developer console | `console.*` | Session | Dev builds log decisions and timings; store builds log only `console.error` for unexpected exceptions. Never note content. |
 | User-visible health | Popup header, ⚠ rows, banners, badge | Live | M-29, M-42, M-44, M-46, M-47. |
-| Alerts | `chrome.notifications.create(id, {type:'basic', iconUrl, title:'eazy-notes', message})`, ids `sync-failed`, `drive-full` | Until replaced/cleared | M-53. Counts and fixed text only. One notification per kind: a new one with the same id replaces the old. `sync-failed`: "N notes didn't sync. Open eazy-notes to retry.", N = count of currently failed notes. `drive-full`: "Google Drive is full. Notes are waiting to sync.", once per pause, cleared when the pause ends. The title "eazy-notes" names the app; message texts never start with an "eazy-notes:" prefix, and the toast second line shows the same message without one. |
+| Alerts | `chrome.notifications.create(id, {type:'basic', iconUrl:'icons/icon-128.png', title:'eazy-notes', message})`, ids `sync-failed`, `drive-full` | Until replaced/cleared | M-53. Counts and fixed text only. One notification per kind: a new one with the same id replaces the old. `sync-failed`: "N notes didn't sync. Open eazy-notes to retry.", N = count of currently failed notes. `drive-full`: "Google Drive is full. Notes are waiting to sync.", once per pause, cleared when the pause ends. The title "eazy-notes" names the app; message texts never start with an "eazy-notes:" prefix, and the toast second line shows the same message without one. A failed `notifications.create` is caught: the badge and `pendingAlerts` are still set and sync is not aborted. Clicking a notification calls `action.openPopup()`; if that is refused, the list opens in a tab (`popup.html`). |
 
 **How problems are detected:** users see ⚠ / pause states and system notifications; they file a GitHub issue with pasted debug info (M-51, M-52); Web Store reviews and crash reports in the developer dashboard. Before each release, the manual checklist and update test (§15.4) catch regressions on real Google.
 

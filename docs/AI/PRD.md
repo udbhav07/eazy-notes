@@ -73,11 +73,11 @@ Source IDs in brackets (FR-n, NFR-n, D-n, P-n) are labels from the original requ
 - M-27 Search note text, page title and address (case doesn't matter) within the current filter [FR-22].
 - M-28 Filter the list by: active notebook (the default), All notebooks, or Didn't sync. Labels: "Showing: <active notebook> ▾", "All notebooks", "Didn't sync" [FR-15].
 - M-29 Show the active notebook, Google connection state, and how many notes are waiting or failed, together on one line (e.g. "Offline · 3 waiting · 1 didn't sync") [§4.5]:
-  - Not connected: "Not connected · N will sync when you connect", with **Connect**.
+  - Not connected: "Not connected · N will sync when you connect", with **Connect**. It always shows, also when no notes are waiting (then just "Not connected").
   - Connecting: "Connecting to Google…".
   - Syncing: "Syncing N…".
   - Offline or waiting: "Offline · N waiting", with **Retry now**.
-  - Access lost: "Reconnect Google" and the reason, with **Reconnect**.
+  - Access lost: "Reconnect Google", then the reason when it is known (only the wrong-account text, when a different Google account is signed in; other sign-in failures show no reason), with **Reconnect**.
   - Drive full: "Google Drive is full. Free space, then retry", with **Retry now**.
   - When any note failed, "· N didn't sync" is added. Clicking it selects the Didn't sync filter.
 - M-30 Link to "Open <notebook> in Google Docs" and "Open Drive folder" once connected. "Open <notebook> in Google Docs" stays hidden until that notebook has a Doc [§4.5].

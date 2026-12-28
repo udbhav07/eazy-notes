@@ -257,7 +257,7 @@ describe('text append', () => {
     expect(result.follow).toEqual([{ kind: 'move', noteId: 'a' }]);
   });
 
-  it('throws notebook-not-found for a missing notebook and internal for ops not built yet', async () => {
+  it('throws notebook-not-found for a missing notebook and internal for an append whose note is gone', async () => {
     await saveNote(note('a', 'one'));
     const op = (await getQueueHead())!;
     await expect(
@@ -265,9 +265,9 @@ describe('text append', () => {
     ).rejects.toMatchObject({
       code: 'notebook-not-found',
     });
-    await expect(
-      runOp({ ...op, kind: 'move', noteId: 'a' }, note('a', 'one'), { checkedDocs: new Set() }),
-    ).rejects.toMatchObject({ code: 'internal' });
+    await expect(runOp(op, undefined, { checkedDocs: new Set() })).rejects.toMatchObject({
+      code: 'internal',
+    });
   });
 
   it('forgets a trashed Doc, makes a new one in the same folder and adds a notice (M-46)', async () => {

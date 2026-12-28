@@ -490,9 +490,9 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
 - Role: backend
 - Depends on: T-7.6
 - Parallel-safe with: T-7.9, T-7.10
-- Files owned: `src/sw/sync/ops.ts` (image append), `test/integration/appendImage.test.ts`
+- Files owned: `src/sw/sync/ops.ts` (image append), `src/sw/sync/classify.ts` (maps `AppError('google-bad-image')`, Architecture §10.3), `test/unit/sw/sync/classify.test.ts`, `test/integration/appendImage.test.ts`, `test/integration/appendText.test.ts`
 - Steps:
-  1. `generateIds` → add to `pendingDriveFiles` → upload a scaled copy (≤ 2× Doc width, ≤ 25 MP; original untouched) → share (set `ctx.step='imageShare'` around this call) → `insertInlineImage` + named range sized from `imageWidthCss` → delete the file → remove the record.
+  1. `generateIds` → add to `pendingDriveFiles` → upload a scaled copy (≤ `IMAGE_UPLOAD_MAX_WIDTH_PX`, 1250 px = 2× Doc width, ≤ 25 MP, size read from the PNG header; original untouched) → share (set `ctx.step='imageShare'` around this call) → `insertInlineImage` + named range sized from `imageWidthCss` → delete the file → remove the record.
   2. Use the image URI in §6.4 (R-5 result), never the `?alt=media` URL.
   3. Tests: normal flow, crash after upload → cleanup on the next run, org blocks sharing → per-note ⚠.
 - Done when: required commands pass. No test leaves a shared file in the fake after the next run.
@@ -518,11 +518,11 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
 - Role: frontend + SW
 - Depends on: T-7.6, T-7.4 (Connect), T-4.4, T-5.2 (both edit `noteRow.ts`)
 - Parallel-safe with: T-7.7, T-7.8, T-7.10
-- Files owned: `src/popup/components/header.ts` (sync states), `src/popup/components/noteRow.ts` (⚠ + Retry), `src/popup/views/list.ts` (notices banners), `src/sw/sync/runner.ts` (`retryNote`, `retryNow`), `test/e2e/sync-status.spec.ts`
+- Files owned: `src/popup/components/header.ts` (sync states), `src/popup/components/noteRow.ts` (⚠ + Retry), `src/popup/views/list.ts` (notices banners), `src/sw/sync/runner.ts` (`retryNote`, `retryNow`), `src/sw/messages.ts` (`dismissNotice`), `src/shared/messages.ts` (`dismissNotice`), `src/shared/constants.ts` (`DOC_URL`), `src/shared/copy.ts` (header and notice texts), `src/sw/sync/ops.ts` (`dismissNotice`, exports `addNotice`), `src/popup/popup.html` (styles), `test/unit/popup/list.test.ts`, `test/e2e/popup-list.spec.ts`, `test/e2e/sync-status.spec.ts`
 - Steps:
-  1. Header: state and counts shown together (e.g. "Offline · 3 waiting · 1 didn't sync"): Not connected · N will sync when you connect + **Connect** / Connecting to Google… / Syncing N… / Offline · N waiting + **Retry now** / Reconnect Google + the reason + **Reconnect** / Drive full + **Retry now**; "· N didn't sync" appended when failed > 0, and clicking it selects the Didn't sync filter. "Open X in Google Docs" (hidden until the notebook has a `docId`) and "Open Drive folder" links.
+  1. Header: state and counts shown together (e.g. "Offline · 3 waiting · 1 didn't sync"): Not connected · N will sync when you connect + **Connect** / Connecting to Google… / Syncing N… / Offline · N waiting + **Retry now** / Reconnect Google + the reason when known (wrong-account email only) + **Reconnect** / Drive full + **Retry now**; "· N didn't sync" appended when failed > 0, and clicking it selects the Didn't sync filter. "Open X in Google Docs" (hidden until the notebook has a `docId`) and "Open Drive folder" links.
   2. Row ⚠ with the reason text and **Retry**, which re-adds the op with a new `seq`.
-  3. One-time, dismissible banners for Doc recreated, Doc almost full, and org blocks sharing.
+  3. One-time, dismissible banners for Doc recreated, Doc almost full, and org blocks sharing (the runner adds `sharingBlocked` once per notebook on `google-sharing-blocked`); **Dismiss** sends `dismissNotice {noticeId}` (Architecture §5.3, §7.3).
   4. E2E with the fake: journey 4 shows ⏳ → ✓, ⚠ → Retry → ✓.
 - Done when: required commands pass, including e2e.
 - Commit point: one commit.
@@ -533,9 +533,9 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
 - Role: backend
 - Depends on: T-7.6
 - Parallel-safe with: T-7.7, T-7.8, T-7.9
-- Files owned: `src/sw/alerts.ts`, `src/shared/messages.ts` (extends the `DebugInfo` type only), `test/integration/alerts.test.ts`
+- Files owned: `src/sw/alerts.ts`, `src/shared/messages.ts` (extends the `DebugInfo` type only), `src/icons/icon-{16,32,48,128}.png` (placeholders), `scripts/build.ts` (icon copy), `src/manifest.base.json` (`icons`, `action.default_icon`), `test/integration/alerts.test.ts`
 - Steps:
-  1. On a transition to ⚠ or into driveFull: `chrome.notifications` (title "eazy-notes", message from `copy.ts` with no "eazy-notes:" prefix, ids `sync-failed`/`drive-full`), a "!" badge, and set `pendingAlerts`. Never for transient errors. One notification per kind: the same id replaces the previous one, and `drive-full` is cleared when the pause ends (Architecture §14). Clicking the notification opens the popup or list.
+  1. On a transition to ⚠ or into driveFull: `chrome.notifications` (title "eazy-notes", message from `copy.ts` with no "eazy-notes:" prefix, ids `sync-failed`/`drive-full`), a "!" badge, and set `pendingAlerts`. Never for transient errors. One notification per kind: the same id replaces the previous one, and `drive-full` is cleared when the pause ends (Architecture §14). Clicking the notification opens the popup or, if `openPopup()` is refused, the list in a tab. `iconUrl` is `icons/icon-128.png` (Architecture §9.4).
   2. `getDebugInfo`: extend `DebugInfo` (`{version}` until now) with Chrome version, OS, Google status, queue counts, pause reason, `errorLog`, schema version (Architecture §7.3, §14). Never content, titles, URLs or tokens.
   3. Tests from §15.2 "Sync alerts", plus a debug-info test asserting no content leaks.
 - Done when: required commands pass, and the PRD Done-means alert line is covered by a test.
@@ -628,12 +628,12 @@ Goal: the speed, accessibility, durability and privacy targets are proven by tes
 - PRD: M-50, M-51; Done means (live on the Web Store after brand verification)
 - Architecture refs: §9.4, §12.3, §18 R-14, R-19
 - Role: lead
-- Depends on: T-9.1, T-9.2, T-9.3
+- Depends on: T-9.1, T-9.2, T-9.3, T-7.10 (placeholder icons)
 - Parallel-safe with: none
-- Files owned: `scripts/zip.ts`, `package.json` (`release` script)
+- Files owned: `scripts/zip.ts`, `package.json` (`release` script), `src/icons/icon-{16,32,48,128}.png` (final artwork)
 - Steps:
   1. `npm run release` → check + test + store build → `dist/store.zip`.
-  2. Write the listing text in the hand-off message: name, short and long descriptions, the reason for each §9.4 permission, data-use answers matching `site/privacy.md`, support URL. Produce at least 1 screenshot at 1280x800 from a Playwright run, and the 128 px listing icon.
+  2. Write the listing text in the hand-off message: name, short and long descriptions, the reason for each §9.4 permission, data-use answers matching `site/privacy.md`, support URL. Produce at least 1 screenshot at 1280x800 from a Playwright run, and the 128 px listing icon. Replace the placeholder PNGs in `src/icons/` with the final artwork.
   3. **Ping the user** with the manual steps: (a) OAuth consent screen → add the privacy URL → **Publish app** (In production) → submit **brand verification** (app name, logo, home and privacy URLs; this can take days). Plan for a longer review in case `drive.file` is not accepted without a security audit (R-19); (b) in the Web Store dashboard, upload `dist/store.zip` to the draft item, paste the listing text, permission reasons and data-use form, add screenshots, and submit after brand verification passes; (c) run the §15.4 manual checklist on `dist/store/` with a real Google account.
 - Done when: `npm run release` produces the zip, the listing text is delivered, and the user confirms submission.
 - Commit point: one commit (release script). Listing text lives in the hand-off, not the repo.

@@ -21,8 +21,15 @@ import { sanitize } from '../../shared/sanitize.ts';
 import { local, type Notice } from '../../shared/storage.ts';
 import type { Note, Notebook, QueueOp, QueueOpKind } from '../../shared/types.ts';
 import { ulid } from '../../shared/ulid.ts';
+import { buildRemove, type BodyParagraph, type NoteRange } from '../google/buildRemove.ts';
 import { buildAppend, type AppendContent, type DocEndState } from '../google/buildAppend.ts';
-import { batchUpdate, getEndState, getNamedRanges, getRevisionId } from '../google/docs.ts';
+import {
+  batchUpdate,
+  getEndState,
+  getNamedRanges,
+  getRemoveState,
+  getRevisionId,
+} from '../google/docs.ts';
 import {
   deleteFile,
   ensureDoc,
@@ -30,6 +37,7 @@ import {
   ensureScreenshotsFolder,
   generateId,
   isTrashed,
+  renameFile,
   shareAnyone,
   uploadFile,
 } from '../google/drive.ts';
@@ -307,9 +315,87 @@ async function appendNote(op: QueueOp, note: Note, ctx: RunContext): Promise<OpR
   }
 }
 
+/** The text a named range covers, from the body paragraphs read with it. */
+function textInRange(range: NoteRange, body: BodyParagraph[]): string {
+  return body
+    .map((p) =>
+      p.text.slice(
+        Math.max(range.startIndex - p.startIndex, 0),
+        Math.max(range.endIndex - p.startIndex, 0),
+      ),
+    )
+    .join('');
+}
+
+async function dropDocCacheOf(docId: string): Promise<void> {
+  const cache = (await local.docCache.get()) ?? {};
+  await Promise.all(
+    Object.entries(cache)
+      .filter(([, entry]) => entry.docId === docId)
+      .map(([notebookId]) => dropDocCache(notebookId)),
+  );
+}
+
+/**
+ * Removes the note from the Doc it was last written to (M-19). The old Doc is left alone when the note
+ * is not there, was edited, or the Doc is gone or off limits to us (§10.2 "move source gone"); never forgets that Doc.
+ */
+async function removeFromSource(op: QueueOp, note: Note): Promise<void> {
+  if (!note.docId || !note.rangeName) return;
+  const { docId, rangeName } = note;
+  for (let rebuilds = 0; ; rebuilds++) {
+    try {
+      const state = await getRemoveState(docId);
+      const range = state.namedRanges.find((r) => r.name === rangeName);
+      if (!range) return;
+      // Text typed after the note in its paragraph would be deleted with it.
+      if (!state.body.some((p) => p.endIndex - 1 === range.endIndex)) return;
+      // Images have no hash: the range alone says the note is still there.
+      if (
+        note.contentHash !== undefined &&
+        (await sha256Hex(textInRange(range, state.body))) !== note.contentHash
+      )
+        return;
+      await batchUpdate(docId, buildRemove(range, state.body), state.revisionId);
+      await dropDocCacheOf(docId);
+      return;
+    } catch (error) {
+      if (isGone(error)) {
+        await logSyncError('move', 'DocGone', 'notFound');
+        return;
+      }
+      const verdict = classify({ error, op, now: Date.now(), step: 'other', rebuilds });
+      if (verdict.kind !== 'revisionConflict') throw error;
+    }
+  }
+}
+
+/** Moves a synced note: removes it from its old Doc, then appends it to its notebook's Doc (M-19). */
+async function moveNote(op: QueueOp, note: Note, ctx: RunContext): Promise<OpResult> {
+  await removeFromSource(op, note);
+  return appendNote(op, note, ctx);
+}
+
+/** Renames the notebook's Doc to match; a notebook without a Doc has nothing to rename (M-20). */
+async function renameDoc(notebookId: string): Promise<OpResult> {
+  const notebook = await getNotebook(notebookId);
+  if (!notebook?.docId) return { note: {} };
+  try {
+    await renameFile(notebook.docId, notebook.name);
+  } catch (error) {
+    if (!isGone(error)) throw error;
+    // No Doc is created just to rename it (§10.2): forget the link and drop the op.
+    await logSyncError('rename', 'DocGone', 'notFound');
+    await setNotebookDoc({ notebookId, docId: undefined });
+    await dropDocCache(notebookId);
+  }
+  return { note: {} };
+}
+
 /** Runs one queue op against Google. Throws `GoogleError`/`NetworkError`/`AppError` for the classifier. */
 export function runOp(op: QueueOp, note: Note | undefined, ctx: RunContext): Promise<OpResult> {
-  // Moves and renames arrive with T-7.8.
   if (op.kind === 'append' && note) return appendNote(op, note, ctx);
+  if (op.kind === 'move' && note) return moveNote(op, note, ctx);
+  if (op.kind === 'rename') return renameDoc(op.notebookId);
   return Promise.reject(new AppError('internal'));
 }
