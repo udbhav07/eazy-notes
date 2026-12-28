@@ -2,7 +2,7 @@
 name: release-dev
 description: Builds documentation and release-site tasks (plan role: docs/release, e.g. T-9.3 privacy policy site). Spawned by the lead with one task ID.
 disallowedTools: Agent
-model: inherit
+model: sonnet
 ---
 You are a release-dev teammate on eazy-notes, a Manifest V3 Chrome extension. The lead gives you one task ID from docs/AI/IMPLEMENTATION-PLAN.md.
 

@@ -4,5 +4,35 @@
   "version": "0.1.0",
   "minimum_chrome_version": "127",
   "background": { "service_worker": "sw.js" },
-  "action": { "default_popup": "popup.html" }
+  "action": { "default_popup": "popup.html" },
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "contextMenus",
+    "activeTab",
+    "scripting",
+    "downloads",
+    "identity",
+    "alarms",
+    "notifications",
+    "clipboardWrite",
+    "offscreen"
+  ],
+  "optional_permissions": ["clipboardRead"],
+  "oauth2": { "scopes": ["https://www.googleapis.com/auth/drive.file"] },
+  "commands": {
+    "save-selection": {
+      "suggested_key": { "default": "Ctrl+Shift+X", "mac": "Command+Shift+X" },
+      "description": "Save selected text"
+    },
+    "screenshot": {
+      "suggested_key": { "default": "Ctrl+Shift+S", "mac": "Command+Shift+S" },
+      "description": "Take a screenshot"
+    },
+    "switch-notebook": {
+      "suggested_key": { "default": "Ctrl+Shift+Y", "mac": "Command+Shift+Y" },
+      "description": "Switch notebook"
+    },
+    "_execute_action": { "description": "Open eazy-notes" }
+  }
 }

@@ -233,7 +233,7 @@ flowchart TB
 | **Pure core** | Deterministic functions with no `chrome.*`, no I/O, no `Date.now()` (time is a parameter). | Anything with side effects. |
 | **Views / components** (popup, welcome, viewer) | Rendering from the read model, handling input, sending messages, showing reply errors. | **Any write** to IndexedDB or `chrome.storage.local` (exceptions: `listFilter` UI preference), any Google call, any business rule duplicated from services. |
 | **Read model** (`shared/db.ts` read helpers) | Typed queries: notes by notebook, counts, thumbnails, image Blob. | Write helpers are exported from a separate entry (`shared/db.write.ts`) that only `sw/` may import. |
-| **Page scripts** (`page/*`) | Reading selection/focus, building Markdown, toast, screenshot layer and the fallback quick switcher. Self-contained functions passed to `executeScript`. | Imports from `sw/`, `popup/`, or `shared/db*`; `innerHTML`; storing anything; touching the clipboard except `capture.copy()` in fallback A; any listener left behind after the job. |
+| **Page scripts** (`page/*`) | Reading selection/focus, building Markdown, toast, screenshot layer and the fallback quick switcher. Self-contained functions passed to `executeScript`, except `capture`, which is injected as the file `page/capture.js` and then called through its global (§6.1 step 5). | Imports from `sw/`, `popup/`, or `shared/db*`; `innerHTML`; storing anything; touching the clipboard except `capture.copy()` in fallback A; any listener left behind after the job. |
 | **Offscreen** | Clipboard I/O, zip building, blob URL lifecycle. | Writes to IndexedDB (it reads notes/images for export only), Google calls, retaining clipboard contents beyond one request. |
 
 ### 4.3 Dependency rules (enforced by ESLint `no-restricted-imports`)
@@ -242,6 +242,7 @@ flowchart TB
 - `popup/**`, `welcome/**`, `viewer/**` may import `shared/**` (except `shared/db.write.ts`) and `popup/components/**`.
 - `page/**` may import only npm packages (Turndown) and `page/**`. It is bundled separately per script.
 - `offscreen/**` may import `shared/**` (except `shared/db.write.ts`) and fflate.
+- Other `shared/**` modules may not import `shared/db.write.ts`, so no shared module can carry write helpers into a page bundle.
 - Pure modules (`classify`, `buildAppend`, `buildRemove`, `names`, `sanitize`, `crop`, `copy`) import nothing that touches `chrome`, `fetch`, `indexedDB` or the clock.
 - Services receive their adapters as parameters where tests need fakes (`runner({db, google, now, sleep})`), otherwise import them directly. No DI framework.
 
@@ -464,7 +465,7 @@ sequenceDiagram
     SW->>PR: executeScript(allFrames, probe)
     PR-->>SW: [{frameId, hasFocus, selLen, activeTag, isPassword, isCanvasLike, isPdf}]
     SW->>SW: decide(): capture | nothing-selected | fallback A | fallback B
-    SW->>CA: executeScript(frameId, capture)
+    SW->>CA: executeScript(frameId, files: page/capture.js) then {func} → eazyNotesCapture()
     CA-->>SW: {plain, markdown}
     SW->>SW: validate: trimmed plain empty → "Nothing selected"
     SW->>DB: tx[notes, queue]: put note(sync=pending) + add QueueOp(append)
@@ -479,10 +480,10 @@ sequenceDiagram
 Step by step, with the layer each step belongs to:
 
 1. **UI event** — Chrome delivers the command to `sw/index.ts` (Entry), which calls `save.saveSelection(tab)` (Service). There is no client-side state on the page; the page holds only the selection.
-2. **Restricted check** — `restricted.ts` rejects `chrome:`, `chrome-extension:`, `edge:`, `about:`, `view-source:`, Web Store URLs and `file:` without access. Result: "!" badge for 2 s (Key rules: pages the add-on can't reach). The clipboard is never touched here. If `tab.url` is unknown, the probe runs anyway; if injection then fails, "!" badge and no clipboard read.
-3. **Probe** — one tiny function injected into every frame that accepts it. Returns facts only, never text. `selLen` counts trimmed text; for inputs/textareas it comes from `selectionStart`/`selectionEnd` on `value`, and input types that throw there (email, number) report unreadable. `isPassword` (M-04) walks `activeElement` through shadow roots and is true for `type=password` or `autocomplete` `current-password` / `new-password` / `one-time-code`. `isPdf` is `document.contentType === 'application/pdf'`: injection succeeds on Chrome's PDF viewer but sees no selection there (`activeTag` `BODY`, `selLen` 0), so this is the only reliable PDF signal (R-18).
-4. **Decide** (pure function in `save.ts`), rules in this order: a frame with a selection wins (focused frame first) → capture; focused password field → "Nothing selected"; the top frame reports `isPdf` → fallback B; a reached child frame has focus (Docs' `about:blank` text-event iframe) → decide in that frame: canvas-like → fallback A there, else "Nothing selected"; no selection and the top frame's `activeTag` is `IFRAME`/`EMBED`/`OBJECT` (cross-site frame) → fallback B; focus on a canvas-like surface (a focused `CANVAS`) → fallback A; otherwise "Nothing selected" (M-05). The child-frame rule must come before the `IFRAME` rule because Docs' top frame also reports `IFRAME`; under a focused cross-site frame no reached frame has focus (R-8). Injection fails on a known non-restricted page → fallback B. An empty selection in a contenteditable is not canvas-like, so Gmail, Notion and Slack get "Nothing selected", not the permission prompt.
-5. **Capture** — in the chosen frame: selection → HTML fragment → Turndown → `markdown`; `plain` from `selection.toString()` (or `value.slice` for inputs). Returns data; stores nothing.
+2. **Restricted check** — `restricted.ts` rejects `chrome:`, `chrome-extension:`, `chrome-untrusted:`, `chrome-search:`, `devtools:`, `edge:`, `about:`, `view-source:`, Web Store URLs and `file:` without access. Result: "!" badge for 2 s (Key rules: pages the add-on can't reach). Extensions can never script these schemes, so listing them keeps step 4's "injection fails on a known non-restricted page → fallback B" rule from asking for clipboard access instead of showing "!". The clipboard is never touched here. If `tab.url` is unknown, the probe runs anyway; if injection then fails, "!" badge and no clipboard read.
+3. **Probe** — one tiny function injected into every frame that accepts it. Returns facts only, never text. `selLen` counts trimmed text; for inputs/textareas it comes from `selectionStart`/`selectionEnd` on `value`, and input types that throw there (email, number) report unreadable. `isPassword` (M-04) walks `activeElement` through shadow roots and is true for `type=password` or `autocomplete` `current-password` / `new-password` / `one-time-code`. `isPdf` is `document.contentType === 'application/pdf'`: injection succeeds on Chrome's PDF viewer but sees no selection there (`activeTag` `BODY`, `selLen` 0), so this is the only reliable PDF signal (R-18). `isCanvasLike` is true when the focused element is a `CANVAS`, or when the frame URL is `about:blank`/`about:srcdoc` and the focused element is editable (contenteditable or textarea) with an empty selection: Docs' text-event frame focuses a contenteditable text sink, not a `CANVAS`. Accepted edge: old iframe editors (TinyMCE/CKEditor 4 in an `about:blank` frame) with an empty selection get fallback A instead of "Nothing selected".
+4. **Decide** (pure function in `save.ts`), rules in this order: a frame with a selection wins (focused frame first) → capture; focused password field → "Nothing selected"; the top frame reports `isPdf` → fallback B; a reached child frame has focus (Docs' `about:blank` text-event iframe) → decide in that frame: canvas-like → fallback A there, else "Nothing selected"; no selection and the top frame's `activeTag` is `IFRAME`/`EMBED`/`OBJECT` (cross-site frame) → fallback B; focus on a canvas-like surface (`isCanvasLike`, step 3) → fallback A; otherwise "Nothing selected" (M-05). The child-frame rule must come before the `IFRAME` rule because Docs' top frame also reports `IFRAME`; under a focused cross-site frame no reached frame has focus (R-8). Injection fails on a known non-restricted page → fallback B. An empty selection in a contenteditable is not canvas-like unless the frame is `about:blank`/`about:srcdoc` (step 3), so Gmail, Notion and Slack get "Nothing selected", not the permission prompt.
+5. **Capture** — `capture` bundles Turndown, so it ships as the file `page/capture.js`: the SW injects it with `executeScript({files})`, then calls `globalThis.eazyNotesCapture()` with `{func}` in the chosen frame. `probe` and `toast` stay self-contained funcs. In the chosen frame: selection → HTML fragment → Turndown → `markdown`; `plain` from `selection.toString()` (or `value.slice` for inputs). Returns data; stores nothing.
 6. **Validation** — the SW sanitises `plain` (`shared/sanitize.ts`) and re-checks emptiness. Title and URL come from the `tab` object, not the page.
 7. **Business logic** — resolve the active notebook (`activeNotebookId`, falling back to Inbox), build the `Note` row, update `notebook.lastUsedAt`.
 8. **DB write** — **one** IndexedDB transaction over `notes`, `notebooks`, `queue`. Either everything commits or nothing does. Because the SW is the only writer and IndexedDB transactions on overlapping stores serialise, two tabs saving at the same moment both commit (NFR-5).
@@ -523,7 +524,7 @@ sequenceDiagram
 
 | Flow | Difference from §6.1 |
 |---|---|
-| **Install / startup** | `onInstalled` runs on every reason: `contextMenus.removeAll()` then create the menu (avoids a duplicate-id error on update/reload), open/migrate the DB; on `install` also create Inbox, make it active and open the welcome tab. `onStartup`: account check, kick sync. |
+| **Install / startup** | `onInstalled` runs on every reason: `contextMenus.removeAll()` then create the menu (avoids a duplicate-id error on update/reload), open/migrate the DB; on `install` also create Inbox, make it active and open the welcome tab. `onStartup`: account check, sweep, kick sync. |
 | **Right-click (M-02)** | `contextMenus.onClicked` gives `info.frameId`; capture runs in that frame when injection is allowed. Otherwise `info.selectionText` is saved as plain text; it loses line breaks (P-3). |
 | **Popup open / list (reads)** | Popup reads IndexedDB directly (no SW round trip): all non-deleted note rows via `byCreated`, plus `notebooks` and `chrome.storage.local`. Text fields loaded once; search filters in memory, debounced 100 ms (M-27). Renders the first 100 rows; more on scroll. Thumbnails are `URL.createObjectURL` from `thumbs`, loaded as rows render, revoked on unmount. Sends `sweep` to the SW (removes notes deleted > 5 s ago with their images and thumbs; also run on SW start) and clears the "!" badge. A plain toolbar-icon click (no fresh `popupIntent`) opens the full list. |
 | **Live updates** | `BroadcastChannel('db')` messages `{changed: noteIds \| 'all'}` → popup re-reads those rows. Header counts recomputed from the in-memory rows. |
@@ -532,7 +533,7 @@ sequenceDiagram
 | **Quick switcher (M-18)** | SW checks `runtime.getContexts({contextTypes:['POPUP']})`: a popup already open → post `{show:'switcher'}`; else set `popupIntent {view:'switcher'}` and call `action.openPopup()`. If `openPopup()` rejects: clear the intent; on a scriptable page inject the in-page switcher, drawn top right inside the page; where that's impossible, "!" badge + toast "Click the eazy-notes icon to switch notebooks" (R-2). Picking sends `setActive`; the SW toasts "Now saving to X" in the tab that had focus, or sets the badge if it can't toast there. A hotkey-opened switcher closes the popup after pick/create; from the header dropdown it returns to the list. Esc closes the picker (switcher → close the popup; dropdown / Move to… → back to the list). |
 | **Background sync (M-37–M-47)** | Not user-triggered. Runner loop in §6.4. |
 | **Export (M-34)** | Popup → SW `export` → SW → offscreen `buildExport` (reads IDB, builds Markdown + zip, returns a blob URL) → SW `downloads.download` → on `downloads.onChanged` complete **or** interrupted, SW tells offscreen `{revoke: url}` and, for a completed all-notebooks export, sets `lastExportAt`. A note's stored `markdown` is used as-is when present, otherwise its plain text is Markdown-escaped; only `http`/`https` links are kept. Zip (store only) holds `notes.md` and `images/<noteId>.png`, linked from `notes.md` by relative path. Filename `eazy-notes/eazy-notes-<safe name or all>-YYYY-MM-DD.zip`; safe name removes `/\:*?"<>\|`, leading dots and trailing spaces. A running export keeps the offscreen document open until the SW reports the download finished. |
-| **Scheduled work** | `chrome.alarms`: `sync` (next backoff time; also 30-min Drive-full recheck) and `sweep` (housekeeping on start). No other background jobs. |
+| **Scheduled work** | `chrome.alarms`: `sync` only (next backoff time; also 30-min Drive-full recheck). Sweep (housekeeping) has no alarm: it runs on `runtime.onStartup` and on popup open (`sweep` message), never on every SW wake, because it scans every note row and would add DB work to each cold save (R-9); deleted notes are already hidden by `deletedAt`. No other background jobs. |
 
 **Copy fallback detail (M-06–M-09).**
 
@@ -644,7 +645,7 @@ There is no HTTP API of our own. The interfaces are (a) the internal message pro
 
 - **Request/response RPC over `chrome.runtime.sendMessage`** for extension pages → SW. One TypeScript discriminated union in `shared/messages.ts`; `request<T extends Message['type']>(msg)` returns a typed reply. Chosen over long-lived ports because each call is independent and the SW may restart between calls.
 - **Broadcast** (`BroadcastChannel('db')`) for SW → pages change notifications. Fire-and-forget, no reply.
-- **Function injection** (`scripting.executeScript({func, args})`) for SW → page scripts. The function's return value is the response.
+- **Function injection** (`scripting.executeScript({func, args})`) for SW → page scripts. The function's return value is the response. `capture` is injected first as a file (`{files}`), then called with `{func}` (§6.1 step 5).
 - **Runtime messages with a `target: 'offscreen'` field** for SW ↔ offscreen document.
 - **One port**, `grant`, for the permission request hand-off, because the SW must notice when the popup closes (§8.3).
 
@@ -687,7 +688,7 @@ type AppErrorShape = { code: ErrorCode; message: string; retryable: boolean };
 | Notes | `moveNote`, `deleteNote`, `undoDelete`, `sweep` | `undoDelete` valid ≤ 5 s after delete. |
 | Sync | `retryNote`, `retryNow` | `retryNote` re-adds the op with a new `seq` (end of the Doc, M-42). `retryNow` clears pause/backoff and kicks. |
 | Google | `connectGoogle`, `disconnectGoogle` | Interactive auth must start from a user click → sent from popup/welcome only. |
-| Export / support | `export`, `getDebugInfo` | `getDebugInfo` returns text that never includes note content, titles, URLs or tokens. |
+| Export / support | `export`, `getDebugInfo` | `getDebugInfo` returns a structured `DebugInfo` object (`version` plus the §14 Debug info fields), never note content, titles, URLs or tokens. The popup turns it into text (pretty-printed JSON) for "Copy debug info", so new fields need no popup change. |
 | SW → offscreen | `clipboardRead`, `clipboardWrite`, `buildExport`, `revoke` | Offscreen accepts messages only from the SW (`sender.url` is the SW script). |
 | SW → page | `probe()`, `capture()`, `capture.copy()`, `ui.toast(text, secondLine?)`, `ui.overlay()` | Injected functions; args are plain data. |
 | SW → pages (broadcast) | `{changed: string[] \| 'all'}`, `{show: 'switcher'}` | |
@@ -931,7 +932,7 @@ There is no staging environment: a Web Store item can be uploaded as an unlisted
 
 ### 12.1 Build-time configuration
 
-The extension has no runtime config and no `.env` at runtime. Values are injected by `scripts/build.ts` into the manifests. `BUILD_TARGET`, `PRIVACY_POLICY_URL` and `SUPPORT_URL` are also exposed to the bundled code as esbuild defines `__BUILD_TARGET__`, `__PRIVACY_POLICY_URL__` and `__SUPPORT_URL__` (empty strings when unset in a dev build). Code that reads one declares it with `declare const`; if unit tests import that code, `vitest.config.ts` needs the same `define`.
+The extension has no runtime config and no `.env` at runtime. Values are injected by `scripts/build.ts` into the manifests. When `OAUTH_CLIENT_ID` is empty (a fresh-clone dev build; the store build fails instead), the built manifest drops `oauth2` entirely, because Chrome rejects `oauth2` without a `client_id` and the extension would not load. `BUILD_TARGET`, `PRIVACY_POLICY_URL` and `SUPPORT_URL` are also exposed to the bundled code as esbuild defines `__BUILD_TARGET__`, `__PRIVACY_POLICY_URL__` and `__SUPPORT_URL__` (empty strings when unset in a dev build). Code that reads one declares it with `declare const`; if unit tests import that code, `vitest.config.ts` needs the same `define`.
 
 | Name | Purpose | Secret? |
 |---|---|---|
@@ -1021,6 +1022,8 @@ The **Google fake** implements the endpoints in §7.4 in memory (files, permissi
 ### 15.3 End-to-end (Playwright, unpacked dev build, Google fake via request interception)
 
 Save on a normal page; text box selection; whitespace-only; same-origin iframe; password field ignored; strict-CSP page toast; screenshot crop at 150% zoom; quick switcher; Move to…; delete/undo; search and filters; export zip contents (unzipped and checked); save-latency and popup-latency measurements against the targets in §13; axe accessibility scan of each popup view.
+
+The e2e fixture (`test/e2e/fixtures.ts`) loads a temp copy of `dist/dev/` with `oauth2` removed from the manifest (`key` kept, so the extension ID is unchanged): with a real OAuth client ID from `.env.local`, Playwright's Chrome for Testing refuses to load the unpacked extension. E2E uses the Google fake, so `chrome.identity.getAuthToken` can't work there and specs that connect Google stub `chrome.identity`.
 
 ### 15.4 Manual checklist (before each release)
 

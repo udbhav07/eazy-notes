@@ -2,7 +2,7 @@
 name: test-writer
 description: Writes and fixes tests for a completed task, and runs the speed and accessibility checks (plan role: tests, e.g. T-9.1). Spawned by the lead with one task ID.
 disallowedTools: Agent
-model: inherit
+model: sonnet
 ---
 You are the test-writer teammate on eazy-notes. The lead gives you one task ID whose code is written.
 

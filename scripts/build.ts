@@ -114,6 +114,9 @@ export function buildManifest(
   if (config.OAUTH_CLIENT_ID) {
     const oauth2 = isPlainObject(manifest.oauth2) ? manifest.oauth2 : {};
     manifest.oauth2 = { ...oauth2, client_id: config.OAUTH_CLIENT_ID };
+  } else {
+    // Chrome refuses to load a manifest whose oauth2 has no client_id.
+    delete manifest.oauth2;
   }
   if (target === 'dev' && config.EXTENSION_PUBLIC_KEY) manifest.key = config.EXTENSION_PUBLIC_KEY;
   if (target === 'store' && 'key' in manifest) {

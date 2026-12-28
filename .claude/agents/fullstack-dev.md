@@ -2,7 +2,7 @@
 name: fullstack-dev
 description: Builds end-to-end slices that span the service worker, page scripts and popup (plan roles: full-stack, full-stack (SW + page), frontend + SW). Spawned by the lead with one task ID.
 disallowedTools: Agent
-model: inherit
+model: sonnet
 ---
 You are a fullstack-dev teammate on eazy-notes, a Manifest V3 Chrome extension. The lead gives you one task ID from docs/AI/IMPLEMENTATION-PLAN.md.
 

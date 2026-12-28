@@ -1,19 +1,47 @@
-import type { DebugInfo, Reply } from '../shared/messages.ts';
+import { onNotificationClicked } from './alerts.ts';
+import { onAlarm, onCommand, onMenuClicked } from './commands.ts';
+import { onGrantPort, onPermissionsAdded } from './fallback.ts';
+import { checkAccount } from './google/auth.ts';
+import { onInstalled, onStartup } from './install.ts';
+import { onRuntimeMessage } from './messages.ts';
+import { onDownloadChanged } from './offscreenHost.ts';
 
-const isFromExtensionPage = (sender: chrome.runtime.MessageSender): boolean =>
-  sender.id === chrome.runtime.id && (sender.url ?? '').startsWith(chrome.runtime.getURL(''));
+// Every listener is registered synchronously at the top level, so Chrome can wake this worker
+// for any of them (§2). Each one hands off to one service function.
 
-const isDebugInfoRequest = (message: unknown): boolean =>
-  typeof message === 'object' &&
-  message !== null &&
-  (message as { type?: unknown }).type === 'getDebugInfo';
+/** Services report their own errors; this only makes sure nothing fails unseen. */
+function run(task: Promise<void>, listener: string): void {
+  task.catch((error: unknown) => {
+    console.error(`[sw] ${listener} failed`, error);
+  });
+}
 
-chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
-  if (!isFromExtensionPage(sender) || !isDebugInfoRequest(message)) return false;
-  const reply: Reply<DebugInfo> = {
-    ok: true,
-    data: { version: chrome.runtime.getManifest().version },
-  };
-  sendResponse(reply);
-  return false;
+chrome.commands.onCommand.addListener((command, tab) => {
+  run(onCommand(command, tab), `command ${command}`);
+});
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  run(onMenuClicked(info, tab), 'context menu click');
+});
+chrome.runtime.onMessage.addListener(onRuntimeMessage);
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name === 'grant') onGrantPort(port);
+});
+chrome.permissions.onAdded.addListener((permissions) => {
+  run(onPermissionsAdded(permissions), 'permissions.onAdded');
+});
+chrome.downloads.onChanged.addListener(onDownloadChanged);
+chrome.alarms.onAlarm.addListener((alarm) => {
+  run(onAlarm(alarm), `alarm ${alarm.name}`);
+});
+chrome.runtime.onStartup.addListener(() => {
+  run(onStartup(), 'onStartup');
+});
+chrome.runtime.onInstalled.addListener(() => {
+  run(onInstalled(), 'onInstalled');
+});
+chrome.identity.onSignInChanged.addListener(() => {
+  run(checkAccount(), 'identity.onSignInChanged');
+});
+chrome.notifications.onClicked.addListener((notificationId) => {
+  run(onNotificationClicked(notificationId), 'notification click');
 });

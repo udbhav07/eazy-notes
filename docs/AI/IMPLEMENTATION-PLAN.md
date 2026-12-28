@@ -146,7 +146,7 @@ Goal: all shared contracts exist, and a user can save selected text with the hot
 - Role: data
 - Depends on: T-3.1
 - Parallel-safe with: T-3.3, M2 tasks
-- Files owned: `package.json` (adds `idb`), `src/shared/db.ts`, `src/shared/db.write.ts`, `test/unit/shared/db.test.ts`, `test/integration/db.test.ts`
+- Files owned: `package.json` (adds `idb`), `eslint.config.js` (blocks `shared/db.write.ts` imports from `src/shared/**`), `src/shared/db.ts`, `src/shared/db.write.ts`, `test/unit/shared/db.test.ts`, `test/integration/db.test.ts`
 - Steps:
   1. Schema v1 (all six stores and indexes from §5.2) with an ordered `migrations` list and `onversionchange → close`.
   2. Read helpers: notes by notebook and by created time (non-deleted), notebooks, counts by sync status, a thumbnail, an image, the queue head.
@@ -177,7 +177,7 @@ Goal: all shared contracts exist, and a user can save selected text with the hot
 - Role: backend (SW)
 - Depends on: T-3.1, T-3.2
 - Parallel-safe with: T-3.3, M2 tasks
-- Files owned: `src/manifest.base.json`, `src/sw/index.ts`, `src/sw/install.ts`, `src/sw/commands.ts`; stubs: `src/sw/save.ts`, `src/sw/screenshot.ts`, `src/sw/fallback.ts`; `test/unit/manifest.test.ts` (snapshot), `test/unit/sw/install.test.ts`
+- Files owned: `src/manifest.base.json`, `src/sw/index.ts`, `src/sw/install.ts`, `src/sw/commands.ts`, `src/shared/copy.ts` (adds `inboxName`), `scripts/build.ts` (drops `oauth2` when `OAUTH_CLIENT_ID` is empty, §12.1); stubs: `src/sw/save.ts`, `src/sw/screenshot.ts`, `src/sw/fallback.ts`; `test/unit/manifest.test.ts` (snapshot), `test/unit/sw/install.test.ts`, `test/unit/sw/commands.test.ts`, `test/unit/scripts/build.test.ts`
 - Steps:
   1. Manifest: exactly the §9.4 permissions, optional `clipboardRead`, no host permissions, and the 4 commands: `save-selection` (Ctrl/⌘+Shift+X), `screenshot` (Ctrl/⌘+Shift+S), `switch-notebook` (Ctrl/⌘+Shift+Y), `_execute_action` (no default key; the user can set one).
   2. `sw/index.ts` registers **every** listener the app needs, synchronously at the top level: commands, context menu click, runtime messages, `onConnect` (`grant` port), `permissions.onAdded`, `downloads.onChanged` (export finished), alarms, `onStartup`, `onInstalled`, `identity.onSignInChanged`, notification click. Each one calls a service function (a stub where not built yet); runtime messages go to the `sw/messages.ts` handler, and the inline sender check T-1.2 left here is deleted. No other task edits this file.
@@ -198,7 +198,7 @@ Goal: all shared contracts exist, and a user can save selected text with the hot
   1. `probe`: facts only per frame (focus, selection length, active tag, password, canvas-like, PDF content type, shadow roots; §6.1 step 3). It never returns text.
   2. `capture`: selection → HTML → Turndown + GFM → `markdown`. `plain` from `toString()` or the input's `value.slice`.
   3. `ui.toast(text, secondLine?)`: closed Shadow DOM, `adoptedStyleSheets`, `role=status`, black, bottom-right. The host is created empty and the text filled on the next frame (so screen readers announce it). Never takes focus. One host per page: a new toast replaces the current text, never stacks. ~2 s, then fades (no animation under `prefers-reduced-motion`), then fully removed with no listeners left behind.
-  4. Each function is self-contained, so `executeScript({func})` can inject it.
+  4. `probe` and `toast` are self-contained, so `executeScript({func})` can inject them. `capture` needs Turndown, so it ships as the file `page/capture.js` and sets `globalThis.eazyNotesCapture` (§6.1 step 5). `probe`'s `isCanvasLike` follows §6.1 step 3.
   5. Unit tests (jsdom) for capture output and probe facts. Add the fixture pages.
 - Done when: required commands pass, `page/capture.js` is within its 60 KB budget, and nothing imports `sw/`, `popup/` or `shared/db*`.
 - Commit point: one commit.
@@ -212,7 +212,7 @@ Goal: all shared contracts exist, and a user can save selected text with the hot
 - Files owned: `src/sw/save.ts`, `src/sw/badge.ts`, `test/unit/sw/save.test.ts`, `test/e2e/save.spec.ts`
 - Steps:
   1. Pure `decide()` (§6.1 step 4, rules in that order) with a table test, including Docs (focused child frame despite the top frame's `IFRAME` tag), a cross-site frame and a PDF page. The fallback branches return a `setup-needed`/fallback outcome that T-6.2 handles.
-  2. Pipeline: restricted check → probe → decide → capture → sanitize → resolve the active notebook (missing → Inbox) → one transaction (note `pending` + append op) → toast with any `pendingAlerts` second line, then clear it → broadcast `{changed}` → `kick()` the runner stub without awaiting it.
+  2. Pipeline: restricted check → probe → decide → capture (inject `page/capture.js` by file, then call `eazyNotesCapture()` by func; §6.1 step 5) → sanitize → resolve the active notebook (missing → Inbox) → one transaction (note `pending` + append op) → toast with any `pendingAlerts` second line, then clear it → broadcast `{changed}` → `kick()` the runner stub without awaiting it.
   3. Right-click uses the same pipeline, falling back to `info.selectionText` when capture can't run.
   4. `badge.ts`: ✓ / ! for 2 s where no toast is possible.
   5. E2E: normal page, text box, whitespace-only shows "Nothing selected", password field ignored, same-origin iframe, strict-CSP toast, `chrome://` gets the badge and leaves the clipboard untouched.
@@ -296,7 +296,7 @@ Goal: the user can manage everything locally: see, search and filter notes, swit
   1. Settings layout, opened from the ⚙ button in the list header with Back to return, with sections Google / Notebooks / Shortcuts / Copy fallback / Export / About. Google, fallback and export render from the three component stubs so later tasks fill them without touching `settings.ts`.
   2. Notebooks: rename inline (inline name errors), delete through the confirm view (Delete / Cancel buttons). Inbox has no rename/delete.
   3. Shortcuts: all 4 from `commands.getAll()`, re-read every time the popup opens, each with **Change** → `chrome://extensions/shortcuts`, and "not set" text when one is taken by another add-on.
-  4. About: one-way sync line, uninstall warning, support link and privacy link (from the `__SUPPORT_URL__` / `__PRIVACY_POLICY_URL__` build defines, §12.1), version, **Copy debug info** (calls `getDebugInfo`).
+  4. About: one-way sync line, uninstall warning, support link and privacy link (from the `__SUPPORT_URL__` / `__PRIVACY_POLICY_URL__` build defines, §12.1), version, **Copy debug info** (calls `getDebugInfo` and copies the `DebugInfo` object as pretty-printed JSON, §7.3).
   5. E2E: rename, rename duplicate error, delete via confirm, shortcuts listed.
 - Done when: required commands pass, including e2e.
 - Commit point: one commit.
@@ -363,7 +363,7 @@ Goal: one-key saves in Google Docs and canvas apps, Ctrl+C (⌘C on Mac) plus th
 - Parallel-safe with: M4, M5 tasks
 - Files owned: `src/sw/fallback.ts`, `src/sw/save.ts` (calls fallback), `src/page/capture.ts` (adds `copy()`), `test/unit/sw/fallback.test.ts`, `test/integration/fallback.test.ts`
 - Steps:
-  1. Mode A (Architecture §6.3 "Copy fallback"): save the clipboard (`""` if it held an image or nothing) → write a random sentinel → `capture.copy()` in the page → read → always restore the previous text, also when the read gave the sentinel. Sentinel still there → the page didn't copy → "Press <copy key> first, or right-click → Save to eazy-notes".
+  1. Mode A (Architecture §6.3 "Copy fallback"): save the clipboard (`""` if it held an image or nothing) → write a random sentinel → `capture.copy()` in the page (reached like `capture`, §6.1 step 5) → read → always restore the previous text, also when the read gave the sentinel. Sentinel still there → the page didn't copy → "Press <copy key> first, or right-click → Save to eazy-notes".
   2. Mode B: read what the user copied with <copy key>. Empty → the same "Press <copy key> first…" toast.
   3. Mode B only: refuse a repeat using a SHA-256 match on `lastFallbackHash` → "Press <copy key> first, or right-click → Save to eazy-notes". <copy key> is the platform key (Ctrl+C, or ⌘C on Mac). In both modes, trimmed text that is empty → "Nothing selected".
   4. If `clipboardRead` isn't granted → store `pendingSave` + `popupIntent {view:'grant'}`, toast "One-time setup needed", `openPopup()` (finished by T-6.3). If `openPopup()` rejects → toast "Click the eazy-notes icon to finish setup" (the grant intent stays valid 60 s).
@@ -448,7 +448,7 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
   2. Account check on startup, sign-in change and once per run. A mismatch pauses with the "different Google account" message.
   3. Disconnect: wait for the running op → clean `pendingDriveFiles` → revoke (failure ignored) → clear cached tokens → disconnected. Local data untouched.
   4. Google section: Connect / Disconnect / Reconnect, email, states, and an "Open Drive folder" link.
-  5. Tests with the fake. E2E connect/disconnect with the fake via request interception.
+  5. Tests with the fake. E2E connect/disconnect with the fake via request interception, stubbing `chrome.identity` (e2e loads the extension without `oauth2`, Architecture §15.3).
 - Done when: required commands pass, including e2e. Tokens are never stored or logged.
 - Commit point: one commit.
 
@@ -532,10 +532,10 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
 - Role: backend
 - Depends on: T-7.6
 - Parallel-safe with: T-7.7, T-7.8, T-7.9
-- Files owned: `src/sw/alerts.ts`, `test/integration/alerts.test.ts`
+- Files owned: `src/sw/alerts.ts`, `src/shared/messages.ts` (extends the `DebugInfo` type only), `test/integration/alerts.test.ts`
 - Steps:
   1. On a transition to ⚠ or into driveFull: `chrome.notifications` (title "eazy-notes", message from `copy.ts` with no "eazy-notes:" prefix, ids `sync-failed`/`drive-full`), a "!" badge, and set `pendingAlerts`. Never for transient errors. One notification per kind: the same id replaces the previous one, and `drive-full` is cleared when the pause ends (Architecture §14). Clicking the notification opens the popup or list.
-  2. `getDebugInfo`: versions, OS, Google status, queue counts, pause reason, `errorLog`, schema version. Never content, titles, URLs or tokens.
+  2. `getDebugInfo`: extend `DebugInfo` (`{version}` until now) with Chrome version, OS, Google status, queue counts, pause reason, `errorLog`, schema version (Architecture §7.3, §14). Never content, titles, URLs or tokens.
   3. Tests from §15.2 "Sync alerts", plus a debug-info test asserting no content leaks.
 - Done when: required commands pass, and the PRD Done-means alert line is covered by a test.
 - Commit point: one commit.

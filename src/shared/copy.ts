@@ -71,6 +71,7 @@ export const text = {
   notificationTitle: APP_NAME,
   menuSave: `Save to ${APP_NAME}`,
   shortcutNotSet: 'Not set',
+  inboxName: 'Inbox',
 
   // Toasts and badges
   nothingSelected: 'Nothing selected',

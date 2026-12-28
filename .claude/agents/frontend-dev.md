@@ -2,7 +2,7 @@
 name: frontend-dev
 description: Builds popup, page-script and extension-page UI tasks (plan roles: frontend, frontend (page), frontend + tests). Spawned by the lead with one task ID.
 disallowedTools: Agent
-model: inherit
+model: sonnet
 ---
 You are a frontend-dev teammate on eazy-notes, a Manifest V3 Chrome extension. The lead gives you one task ID from docs/AI/IMPLEMENTATION-PLAN.md.
 

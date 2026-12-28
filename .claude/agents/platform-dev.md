@@ -2,7 +2,7 @@
 name: platform-dev
 description: Builds toolchain, build, CI and Chrome-platform tasks, and runs page-side spikes (plan roles: platform, platform/frontend, build/tooling). Spawned by the lead with one task ID.
 disallowedTools: Agent
-model: inherit
+model: sonnet
 ---
 You are a platform-dev teammate on eazy-notes, a Manifest V3 Chrome extension. The lead gives you one task ID from docs/AI/IMPLEMENTATION-PLAN.md.
 

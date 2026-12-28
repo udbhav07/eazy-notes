@@ -89,7 +89,12 @@ describe('buildManifest', () => {
   });
 
   it('leaves values out when config is missing', () => {
-    expect(buildManifest(base, {}, 'dev', {})).toEqual(base);
+    expect(buildManifest(base, {}, 'dev', {})).toEqual({ name: 'eazy-notes' });
+  });
+
+  it('drops the oauth2 block when no client ID is set, so Chrome can load the build', () => {
+    expect(buildManifest(base, {}, 'dev', { OAUTH_CLIENT_ID: '' })).not.toHaveProperty('oauth2');
+    expect(base.oauth2).toEqual({ scopes: ['drive.file'] });
   });
 });
 
