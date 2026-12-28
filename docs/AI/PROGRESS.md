@@ -3,16 +3,14 @@
 Live status log. Read this first. Only the lead edits this file; teammates report to the lead and never write here (see `CLAUDE.md` § Team). The lead updates it after every committed task, blocker and decision, and commits it in batches: at the end of each milestone, or when a blocker or decision needs to be on record. Requirements and design stay in [PRD.md](PRD.md) and [ARCHITECTURE.md](ARCHITECTURE.md); refer to them by ID here.
 
 ## Current status
-- Milestone: 5 — Screenshots (in progress; M4 reviewed by the user)
+- Milestone: 5 — Screenshots (done, waiting for the user's review)
 - Last updated: 2026-12-28
-- Summary: M4 done. The popup lists notes (search, three filters, live updates that keep scroll and keyboard focus), the quick switcher (Ctrl/⌘+Shift+Y) picks or creates a notebook from any page with the R-2 in-page/badge fallback, notes move and delete with a 5 s Undo, and Settings renames/deletes notebooks, lists shortcuts and copies debug info. The axe scan of the picker passes with no rules disabled. All M4 decisions carried to the docs.
+- Summary: M5 done. Ctrl/⌘+Shift+S dims and locks the page, the user drags a rectangle, and the exact crop is saved with a ~240 px thumbnail in one transaction; Esc or a tiny drag cancels quietly, "Too fast, try again" on Chrome's rate limit, "!" on restricted pages. Thumbnails open full size in a viewer tab. M4 follow-ups also landed: R-2 in-page switcher keep-alive + 4 min self-close (user's decision, 2cc88a6) and a deterministic Undo focus fix (1f722e2). All decisions carried to the docs.
 
 ## Active work
 | Task ID | Owner (agent name) | Started | Notes |
 |---|---|---|---|
-| T-5.1 | fs-5-1 (fullstack-dev) | 2026-12-28 | Parallel with T-5.2 |
-| T-5.2 | fe-4-5 (frontend-dev) | 2026-12-28 | Parallel with T-5.1 |
-| R-2 keep-alive fix (T-4.3 follow-up) | fe-4-1 (frontend-dev) | 2026-12-28 | User's decision; e2e by tw-switcher done |
+| — | — | — | — |
 
 ## Task board
 
@@ -41,8 +39,8 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 - [x] T-4.5 — Settings and confirm views (commit: da6e9b9)
 
 ### M5 — Screenshots
-- [~] T-5.1 — Screenshot capture slice
-- [~] T-5.2 — Thumbnails and image viewer
+- [x] T-5.1 — Screenshot capture slice (commit: 1acfd1b)
+- [x] T-5.2 — Thumbnails and image viewer (commit: 73ff241)
 
 ### M6 — Copy fallback
 - [ ] T-6.1 — Offscreen document and clipboard
@@ -135,7 +133,7 @@ Required by IMPLEMENTATION-PLAN M2 (Architecture §18). A fallback listed in §1
 | 2026-12-28 | T-4.4 also edits `src/popup/main.ts` (the status slot is mounted by `renderList`, not `main.ts`) and `test/e2e/skeleton.spec.ts` (finds the version by `#version`); the version footer drops `role="status"`, so the status slot is the popup's only `role=status` live region. | The slot needs `role=status` (plan T-4.4, §13), and the footer's role made screen readers read the version on every open (T-4.1 review nit). No running task owns these files. | IMPLEMENTATION-PLAN T-4.4 Files owned; T-1.2 note if it names the footer role | IMPLEMENTATION-PLAN T-4.4 Files owned and step 2; T-1.2 and ARCHITECTURE §13 no change needed (2026-12-28) |
 | 2026-12-28 | A test-writer adds an e2e case to `test/e2e/switcher.spec.ts` (T-4.3's file): the R-2 in-page switcher stays open, the SW is stopped (CDP `ServiceWorker.stopWorker` or equivalent), then a pick is made and must still apply. If it fails, the fix goes to `src/sw/commands.ts` / `src/page/switcher.ts` before M5 closes. | User asked for it at the M4 review; hand-testing can't reliably make the SW stop while the switcher waits (T-4.3 review nit 7). No running task owns the file. | none expected (test only; a code fix would need a §6.3 note) | no change needed |
 | 2026-12-28 | T-5.2 may add viewer strings to `src/shared/copy.ts` (additions only). | CLAUDE.md puts user-facing strings in copy.ts; T-5.2's Files owned don't list it, and no other running task edits it. | IMPLEMENTATION-PLAN T-5.2 Files owned | IMPLEMENTATION-PLAN T-5.2 Files owned (2026-12-28) |
-| 2026-12-28 | T-5.2 adds `test/unit/viewer/viewer.test.ts` and `test/unit/popup/noteRow.test.ts`, and one CSS rule (`.thumb-link`) in `src/popup/popup.html` so the thumbnail's focus ring is visible. | docs/internal coding-guidelines T0 needs unit tests for new behaviour; the plan's Files owned list only the e2e. | IMPLEMENTATION-PLAN T-5.2 Files owned (2026-12-28) |
+| 2026-12-28 | T-5.2 adds `test/unit/viewer/viewer.test.ts` and `test/unit/popup/noteRow.test.ts`, and one CSS rule (`.thumb-link`) in `src/popup/popup.html` so the thumbnail's focus ring is visible. | docs/internal coding-guidelines T0 needs unit tests for new behaviour; the plan's Files owned list only the e2e. | IMPLEMENTATION-PLAN T-5.2 Files owned | IMPLEMENTATION-PLAN T-5.2 Files owned (2026-12-28) |
 | 2026-12-28 | T-5.1 also edits `src/sw/save.ts`: exports `activeNotebook`, `announceSaved` and `reportFailure` (no logic change; `showToast` stays private, unused outside save.ts) so `sw/screenshot.ts` reuses them. | Avoids copying ~40 lines of the save-text slice (coding-guidelines G5); no running task owns save.ts. Raised by fs-5-1. | IMPLEMENTATION-PLAN T-5.1 Files owned; T-6.2 Depends on and Parallel-safe (2026-12-28) |
 | 2026-12-28 | R-2 in-page switcher: while `sw/commands.ts` waits on the in-page switcher, it calls a cheap extension API (e.g. `chrome.runtime.getPlatformInfo`) every ~20 s to reset Chrome's idle timer, and the in-page switcher closes itself silently after ~4 min with no pick (constants in `shared/constants.ts`). Pages still never message the SW. Known limit: a forced SW stop (crash, update) while it's open loses the pick; the forced-stop e2e stays `test.fail()` and documents this. | The e2e showed the pick is lost when the SW stops while waiting; letting the page message the SW would break §7.3/§13. Decided by the user. | ARCHITECTURE §6.3 Quick switcher, §18 R-2; IMPLEMENTATION-PLAN T-4.3 (or a follow-up note) | ARCHITECTURE §6.3 Quick switcher, §18 R-2; IMPLEMENTATION-PLAN T-4.3 follow-up bullet (2026-12-28) |
 
@@ -147,6 +145,7 @@ Anything built differently from PRD.md or ARCHITECTURE.md, and why. Each one nee
 | — | — | — | — | — | — |
 
 ## Next up
-1. User reviews M4, then M5: T-5.1 — Screenshot capture slice.
-2. Manual checks for the user's M4 review: (a) an in-page (R-2) switcher pick still applies after it sits open more than 30 s (the SW may stop while it waits); (b) done 2026-12-28: a `file:` source link opens from the popup (user's check, with "Allow access to file URLs" on).
-3. Known small gaps, not blocking: on a Chrome network-error page under an http URL the switcher hotkey now does nothing (no "!"); if the last visible row leaves the list while focused, focus drops to <body>; in-page switcher name errors show as a toast, not inline.
+1. User reviews M5, then M6: T-6.1 — Offscreen document and clipboard.
+2. Manual check for the M5 review: screenshot crop at 125/150/200% display scaling (§13, §15.4); e2e covers page zoom only.
+3. Known small gaps, not blocking: on a Chrome network-error page under an http URL the switcher hotkey does nothing (no "!"); if the last visible row leaves the list while focused, focus drops to <body>; in-page switcher name errors show as a toast, not inline; screenshot's silent cancel on navigation relies on Chrome's error wording (a change shows "!" instead; safe direction); a forced SW stop while the in-page switcher is open loses the pick (accepted).
+4. E2E is load-sensitive when several agents run full suites at once: teammates run only their own specs, and the lead runs the full suite.

@@ -177,7 +177,7 @@ async function store(
 }
 
 /** The active notebook, or Inbox when it is unset or gone. */
-async function activeNotebook(): Promise<Notebook> {
+export async function activeNotebook(): Promise<Notebook> {
   const activeId = (await local.activeNotebookId.get()) ?? INBOX_ID;
   const notebook = (await getNotebook(activeId)) ?? (await getNotebook(INBOX_ID));
   if (!notebook) throw new AppError('notebook-not-found');
@@ -185,7 +185,11 @@ async function activeNotebook(): Promise<Notebook> {
 }
 
 /** Toast (with any pending sync alert, then cleared) → tell open pages → start sync (§6.1 9–11). */
-async function announceSaved(tabId: number, notebook: Notebook, noteId: string): Promise<void> {
+export async function announceSaved(
+  tabId: number,
+  notebook: Notebook,
+  noteId: string,
+): Promise<void> {
   const alerts = await local.pendingAlerts.get();
   if (await showToast(tabId, addedTo(notebook.name), alertLine(alerts))) {
     if (alerts) await local.pendingAlerts.remove();
@@ -208,7 +212,7 @@ function alertLine(alerts: PendingAlerts | undefined): string | undefined {
 }
 
 /** Restricted pages get only the "!" badge; elsewhere the error toast, or "!" if it can't show. */
-async function reportFailure(tabId: number, error: unknown): Promise<void> {
+export async function reportFailure(tabId: number, error: unknown): Promise<void> {
   const code = error instanceof AppError ? error.code : 'internal';
   const shown =
     code !== 'restricted-page' && (await showToast(tabId, errorMessage(code, await platform())));

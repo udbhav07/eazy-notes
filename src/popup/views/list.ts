@@ -237,13 +237,21 @@ export function renderList(
       },
       onClear: ({ reason, hadFocus }) => {
         undoNoteId = undefined;
-        if (disposed || !hadFocus) return;
+        // Undo disables its button while the reply is pending, and Chrome may drop focus to <body>
+        // before the slot clears, so after Undo that counts as "had focus" too.
+        const focusLost =
+          hadFocus || (reason === 'done' && document.activeElement === document.body);
+        if (disposed || !focusLost) return;
         // After Undo the row is back once the broadcast is read; until then the search box holds focus.
         search.focus({ preventScroll: true });
         if (reason !== 'done') return;
         focusRowAfterUndo = note.id;
-        // The restored row may already be drawn if its broadcast beat the reply.
-        if (rows.has(note.id)) focusRestoredRow();
+        // Re-read the restored note now instead of waiting for its broadcast, so the row exists
+        // before focus moves; the broadcast later re-applies the same row.
+        queue = queue
+          .then(() => apply([note.id]))
+          .then(focusRestoredRow)
+          .catch(showError);
       },
     });
     status.focusAction();
@@ -290,12 +298,12 @@ export function renderList(
     };
   };
 
-  // One-shot: only the first redraw after Undo may move focus, and only off the search box.
+  // Moves focus to the restored row only if it is still on the search box, so typing or any
+  // other focus move since Undo wins.
   const focusRestoredRow = (): void => {
     const id = focusRowAfterUndo;
-    if (id === undefined) return;
     focusRowAfterUndo = undefined;
-    if (document.activeElement !== search) return;
+    if (id === undefined || document.activeElement !== search) return;
     rows.get(id)?.li.querySelector<HTMLElement>('.delete-button')?.focus({ preventScroll: true });
   };
 
@@ -327,7 +335,6 @@ export function renderList(
     list.replaceChildren(...Array.from(next.values(), (row) => row.li));
     if (list.parentNode !== results) results.replaceChildren(list);
     restoreFocus();
-    focusRestoredRow();
     results.scrollTop = resetScroll ? 0 : scrollTop;
   };
 
@@ -383,6 +390,7 @@ export function renderList(
   }
 
   search.addEventListener('input', () => {
+    focusRowAfterUndo = undefined;
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
       query = search.value;
@@ -406,6 +414,7 @@ export function renderList(
     refresh,
     dispose: () => {
       disposed = true;
+      focusRowAfterUndo = undefined;
       status.clear();
       clearTimeout(searchTimer);
       dropThumbsExcept(new Map());
