@@ -150,6 +150,7 @@ export const text = {
 
   // Popup – confirm
   cancel: 'Cancel',
+  copied: 'Copied',
 
   // Welcome page (M-48)
   welcomeNotebooks:
@@ -214,6 +215,11 @@ export function addedToWithPreview(notebookName: string, saved: string): string 
 /** "Moved to React notes" (journey 5). */
 export function movedTo(notebookName: string): string {
   return `Moved to ${notebookNotes(notebookName)}`;
+}
+
+/** Confirm text for deleting a notebook (M-21). */
+export function deleteNotebookConfirm(name: string): string {
+  return `Delete "${name}"? Its notes move to Inbox. Its Google Doc stays in Drive.`;
 }
 
 /** "Now saving to React" (M-18). */

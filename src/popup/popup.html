@@ -152,6 +152,51 @@
         text-align: center;
         margin: 24px 0;
       }
+      .scroller {
+        min-height: 0;
+        overflow-y: auto;
+      }
+      .settings-section {
+        padding: 8px 0;
+        border-top: 1px solid var(--border);
+      }
+      .settings-section h2 {
+        margin: 0 0 6px;
+        font-size: 13px;
+      }
+      .rows {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+        padding: 4px 0;
+      }
+      .row .name {
+        flex: 1 1 auto;
+        overflow-wrap: anywhere;
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+      }
+      .field-error {
+        flex-basis: 100%;
+        margin: 0;
+        color: var(--warn);
+      }
+      .field-error:empty {
+        display: none;
+      }
+      .hint {
+        margin: 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
       .status-slot:empty {
         display: none;
       }
