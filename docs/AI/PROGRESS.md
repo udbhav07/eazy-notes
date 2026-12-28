@@ -3,14 +3,20 @@
 Live status log. Read this first. Only the lead edits this file; teammates report to the lead and never write here (see `CLAUDE.md` § Team). The lead updates it after every committed task, blocker and decision, and commits it together with the next task commit. Requirements and design stay in [PRD.md](PRD.md) and [ARCHITECTURE.md](ARCHITECTURE.md); refer to them by ID here.
 
 ## Current status
-- Milestone: 5 — Screenshots (done, waiting for the user's review)
+- Milestone: 6 — Copy fallback (done, waiting for the user's review); M7 started early at the user's request
 - Last updated: 2026-12-28
-- Summary: M5 done. Ctrl/⌘+Shift+S dims and locks the page, the user drags a rectangle, and the exact crop is saved with a ~240 px thumbnail in one transaction; Esc or a tiny drag cancels quietly, "Too fast, try again" on Chrome's rate limit, "!" on restricted pages. Thumbnails open full size in a viewer tab. M4 follow-ups also landed: R-2 in-page switcher keep-alive + 4 min self-close (user's decision, b7bf901) and a deterministic Undo focus fix (ee73239). All decisions carried to the docs.
+- Summary: M6 is done.
+  - The save key works in Google Docs, canvas apps, PDFs and cross-site frames by going through the clipboard, and always puts back the previous clipboard text.
+  - Mode B refuses the same copied text twice in a row.
+  - The first need opens a one-time permission prompt. "Not now" skips only that save (the user's decision). The Settings switch turns the fallback on and off.
+  - Modes A and B and the offscreen idle close were verified in real Chrome.
+  - M7 so far: T-7.1, T-7.2, T-7.3 and T-7.5 are committed; T-7.4 and T-7.6 are in progress.
 
 ## Active work
 | Task ID | Owner (agent name) | Started | Notes |
 |---|---|---|---|
-| T-6.3 | fs-6-3 | 2026-12-28 | Started after T-6.2 (dc26d9f); last M6 task |
+| T-7.4 | fs-7-4 | 2026-12-28 | Started after T-7.5 (7bdeb67) |
+| T-7.6 | bd-7-1 | 2026-12-28 | Started after T-7.5; one commit planned |
 
 ## Task board
 
@@ -45,14 +51,14 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 ### M6 — Copy fallback
 - [x] T-6.1 — Offscreen document and clipboard (commit: 35a17f3)
 - [x] T-6.2 — Fallback save modes A and B (commit: dc26d9f)
-- [ ] T-6.3 — Clipboard permission hand-off
+- [x] T-6.3 — Clipboard permission hand-off (commit: see next entry)
 
 ### M7 — Google Docs sync
 - [x] T-7.1 — Google fake and HTTP client (commit: 9d1b87a)
 - [x] T-7.2 — Error classifier (commit: f9bc8be)
 - [x] T-7.3 — Doc request builders (commit: 6710a8e)
 - [ ] T-7.4 — Google connect, disconnect and account checks
-- [x] T-7.5 — Drive and Docs adapters (commit: see next entry)
+- [x] T-7.5 — Drive and Docs adapters (commit: 7bdeb67)
 - [ ] T-7.6 — Sync runner and text append
 - [ ] T-7.7 — Image append and public-link cleanup
 - [ ] T-7.8 — Move and rename sync ops
@@ -142,7 +148,12 @@ Required by IMPLEMENTATION-PLAN M2 (Architecture §18). A fallback listed in §1
 | 2026-12-28 | Google errors carry two fields: `reason` (Drive's `errors[0].reason`) and `apiStatus` (top-level `error.status`). Docs API errors have no `errors[]`, so the classifier keys Docs replies on `apiStatus`: 400 FAILED_PRECONDITION on an insert → too large, and 403 PERMISSION_DENIED with no reason → recreate. The exception is a message about insufficient authentication scopes, which → global pause, reconnect. `classify.ts` keeps structural copies of `GoogleError`/`NetworkError`, because the pure-module lint rule bans importing `sw/google/client.ts`; its tests use the real classes. | §7.4/§10.2 assume `errors[0].reason`, but Docs replies carry only `error.status` (R-22/R-23). Raised by rv-7-1/rv-7-2 reviews. | ARCHITECTURE §7.4, §10.1, §10.2 | ARCHITECTURE §7.4, §10.1, §10.3 (2026-12-28) |
 | 2026-12-28 | T-6.2 also edits `test/unit/sw/save.test.ts`, deleting the obsolete M3 test 'points to right-click and saves nothing on a fallback page'. It also edits `test/unit/page/capture.test.ts` to add a `copy()` test. In Copy fallback mode A, the previous clipboard text is held in a service-worker local variable for one save, and never stored or logged: T-6.1's API is plain read/write, and §4.2 forbids the offscreen document from keeping clipboard contents. | The deleted test asserted the interim behaviour that the 2026-12-07 row says T-6.2 replaces. §6.3 says 'offscreen memory only', which contradicts §4.2. Raised by rv-6-2. | IMPLEMENTATION-PLAN T-6.2 Files owned; ARCHITECTURE §6.3 Copy fallback mode A | ARCHITECTURE §5.1, §6.3; IMPLEMENTATION-PLAN T-6.2 Files owned (2026-12-28) |
 | 2026-12-28 | T-6.3 also edits `src/sw/save.ts`, to export a store-and-announce function that `fallback.ts` calls to finish a pending save. | The grant flow (§8.3 step 3) must finish the save the same way the hotkey does. Raised by rv-6-2. | IMPLEMENTATION-PLAN T-6.3 Files owned and Depends on | IMPLEMENTATION-PLAN T-6.3 Files owned (2026-12-28) |
-| 2026-12-28 | T-7.5: the §7.4 remove read's field mask also asks for `revisionId`, because the remove write uses `requiredRevisionId`. Adapters report a missing or trashed file by throwing a typed 404 `GoogleError`, which classify maps to recreate. The exception is `deleteFile`, where a 404 returns `false` (cleanup done). T-7.5 also edits `src/shared/constants.ts` to add the Drive folder names, the `eazyNotes` appProperties key, the MIME types and the default content width. | The remove needs a revision for its conditional write. A typed error is the adapter's 'notFound' report (§4.2), and the runner decides per op. CLAUDE.md puts constants in constants.ts. Raised by rv-7-2. | ARCHITECTURE §7.4 remove mask; IMPLEMENTATION-PLAN T-7.5 step 3 and Files owned | pending (partly: ARCHITECTURE §7.4 done 2026-12-28; T-7.5 step 3 and Files owned after T-7.5 ends) |
+| 2026-12-28 | T-7.5: the §7.4 remove read's field mask also asks for `revisionId`, because the remove write uses `requiredRevisionId`. Adapters report a missing or trashed file by throwing a typed 404 `GoogleError`, which classify maps to recreate. The exception is `deleteFile`, where a 404 returns `false` (cleanup done). T-7.5 also edits `src/shared/constants.ts` to add the Drive folder names, the `eazyNotes` appProperties key, the MIME types and the default content width. | The remove needs a revision for its conditional write. A typed error is the adapter's 'notFound' report (§4.2), and the runner decides per op. CLAUDE.md puts constants in constants.ts. Raised by rv-7-2. | ARCHITECTURE §7.4 remove mask; IMPLEMENTATION-PLAN T-7.5 step 3 and Files owned | ARCHITECTURE §7.4; IMPLEMENTATION-PLAN T-7.5 step 3 and Files owned (2026-12-28) |
+| 2026-12-28 | New ErrorCodes 'google-no-chrome-account', 'google-sign-in-disabled' and 'google-not-granted', for the §8.1 connect errors, mapped in `errorText` to the existing `connectError.*` strings. A cancelled connect is not an error. T-7.4 also edits `src/shared/errors.ts` and `src/shared/copy.ts` (additions only). `sw/sync/runner.ts` (T-7.6) exports `whenIdle()`, which disconnect awaits for §8.4 'wait for the running op'. The runner checks google.status before each op. | Reply carries only code/message, so the popup can't tell the §8.1 errors apart without codes; §8.4 needs a way to wait for the op. Raised by fs-7-4. | ARCHITECTURE §8.1, §8.4, §10.1 error codes; IMPLEMENTATION-PLAN T-7.4 Files owned, T-7.6 steps | pending |
+| 2026-12-28 | T-6.3 also adds `test/unit/popup/grant.test.ts` (unit tests for the grant view and the switch). `save.ts` exports `storeAndAnnounce(tab, captured)` and `failSave(tabId, error)`, which `fallback.ts` uses to finish a granted save. `onAdded` also sets `fallbackEnabled=true`, because Chrome's prompt closes the popup before the popup can set it. | coding-guidelines T0 requires unit tests for the new view. R-3: the prompt closes the popup. Raised by fs-6-3. | IMPLEMENTATION-PLAN T-6.3 Files owned; ARCHITECTURE §8.3 | ARCHITECTURE §8.3 step 3; IMPLEMENTATION-PLAN T-6.3 Files owned (2026-12-28) |
+| 2026-12-28 | `fallbackEnabled` gates the clipboard prompt. With the switch off, a fallback hotkey shows `cantReadSelection`, with no prompt and no read. Only the SW writes `fallbackEnabled`: true on `permissions.onAdded`, false on `permissions.onRemoved`. 'Not now' skips only that one save, so the next fallback hotkey asks again. The 60 s grant expiry uses setTimeout with the getPlatformInfo keep-alive (known limit: if Chrome stops the SW, the expiry toast is lost and the save still expires). `onGrantPort` checks the sender with `isFromExtensionPage`. T-6.3 also edits `src/sw/index.ts` to add the onRemoved listener. | PRD M-08: ask only on first need or from the switch. 'Not now' was decided by the user (2026-12-28). §4.2: the popup writes only listFilter. §6.3: alarms are for sync only. Raised by rv-6-2. | PRD M-08; ARCHITECTURE §8.3; IMPLEMENTATION-PLAN T-6.3 Files owned | PRD M-08; ARCHITECTURE §5.3, §8.3 steps 3-4; IMPLEMENTATION-PLAN T-6.3 step 3 and Files owned (2026-12-28) |
+| 2026-12-28 | T-7.4 details: (1) the revoke POST uses a plain fetch with `AbortSignal.timeout(GOOGLE_REQUEST_TIMEOUT_MS)` instead of google/client.ts, because revoke takes no Bearer token and shouldn't use up a write token. (2) Disconnect sets `status='disconnected'` first, before waiting for the running op, so the runner starts no new op; §8.4 lists it last. (3) On an account switch, §8.1's 'clear folder/Doc IDs' means the notebook `docId`s, `folderId`/`screenshotsFolderId` and `docCache`. Notes keep their own `docId`/`rangeName`: a move/remove from them fails as not found, and §10.2 then skips the removal. (4) Disconnect keeps `permissionId`/`folderId`, so the next connect can tell that the account changed. (5) T-7.4 also edits `src/shared/constants.ts` (scope, revoke URL, Drive folder URL). | Raised by rv-7-2 on T-7.4. | ARCHITECTURE §7.4, §8.1, §8.4; IMPLEMENTATION-PLAN T-7.4 Files owned | pending |
+| 2026-12-28 | T-7.6 runner details. (1) `attempts++` and `firstTriedAt` are set when a counted failure happens, not when the op is marked running. (2) The lost-reply check runs when `attempts>0 \|\| kills>0 \|\| lastReason` is set. (3) The op reports which call failed (`ctx.step`: docInsert, imageShare or other) for classify. (4) The docAlmostFull notice is added once, when an append crosses 80%. (5) A Doc is recreated at most once per op; after that it backs off. (6) setTimeout is used for waits under 30 s; `sync` stays the only alarm. | The behaviour matches the docs, but the wording in the §6.4 diagram and §11 differs. Raised by rv-7-6. | ARCHITECTURE §6.4 diagram, §11, §10.3 | pending |
 
 ## Deviations from docs
 Anything built differently from PRD.md or ARCHITECTURE.md, and why. Each one needs the user's approval. Pre-approved §18 fallbacks go under Spike results, not here; a fallback that changes what a doc says also gets a Decisions row.
@@ -152,7 +163,7 @@ Anything built differently from PRD.md or ARCHITECTURE.md, and why. Each one nee
 | — | — | — | — | — | — |
 
 ## Next up
-1. User reviews M5, then M6: T-6.1 — Offscreen document and clipboard.
+1. User reviews M6. M7 continues: T-7.6 (in re-review), then T-7.4 (which needs runner.ts from T-7.6), then T-7.7, T-7.9 and T-7.10.
 2. Manual check for the M5 review: screenshot crop at 125/150/200% display scaling (§13, §15.4); e2e covers page zoom only.
 3. Known small gaps, not blocking: on a Chrome network-error page under an http URL the switcher hotkey does nothing (no "!"); if the last visible row leaves the list while focused, focus drops to <body>; in-page switcher name errors show as a toast, not inline; screenshot's silent cancel on navigation relies on Chrome's error wording (a change shows "!" instead; safe direction); a forced SW stop while the in-page switcher is open loses the pick (accepted).
 4. E2E is load-sensitive when several agents run full suites at once: teammates run only their own specs, and the lead runs the full suite.

@@ -88,12 +88,27 @@ async function runSave(
   const tabId = tab.id;
   // No tab means no page and no tab badge to report on.
   if (tabId === undefined) return;
+  let captured: FallbackRead | CaptureResult | undefined;
+  try {
+    captured = await read(tabId);
+  } catch (error) {
+    await failSave(tabId, error);
+    return;
+  }
+  // undefined: the fallback is waiting for the clipboard permission and has told the user.
+  if (captured) await storeAndAnnounce(tab, captured);
+}
+
+/** Stores a captured selection, then shows the toast and starts sync (§6.1 steps 6–11). */
+export async function storeAndAnnounce(
+  tab: chrome.tabs.Tab,
+  captured: FallbackRead | CaptureResult,
+): Promise<void> {
+  const tabId = tab.id;
+  if (tabId === undefined) return;
   let saved: { note: Note; notebook: Notebook };
   let copied = false;
   try {
-    const captured = await read(tabId);
-    // undefined: the fallback is waiting for the clipboard permission and has told the user.
-    if (!captured) return;
     saved = await store(tab, captured);
     if ('fromClipboard' in captured) {
       copied = true;
@@ -103,11 +118,16 @@ async function runSave(
       });
     }
   } catch (error) {
-    await reportFailure(tabId, error);
-    if (error instanceof AppError) return;
-    throw error;
+    await failSave(tabId, error);
+    return;
   }
   await announceSaved(tabId, saved.notebook, saved.note.id, copied ? saved.note.plain : undefined);
+}
+
+/** Reports a failed save; expected failures end here, unexpected ones are also rethrown. */
+export async function failSave(tabId: number, error: unknown): Promise<void> {
+  await reportFailure(tabId, error);
+  if (!(error instanceof AppError)) throw error;
 }
 
 async function readSelection(

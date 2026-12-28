@@ -1,6 +1,6 @@
 import { onNotificationClicked } from './alerts.ts';
 import { onAlarm, onCommand, onMenuClicked } from './commands.ts';
-import { onGrantPort, onPermissionsAdded } from './fallback.ts';
+import { onGrantPort, onPermissionsAdded, onPermissionsRemoved } from './fallback.ts';
 import { checkAccount } from './google/auth.ts';
 import { onInstalled, onStartup } from './install.ts';
 import { onRuntimeMessage } from './messages.ts';
@@ -28,6 +28,9 @@ chrome.runtime.onConnect.addListener((port) => {
 });
 chrome.permissions.onAdded.addListener((permissions) => {
   run(onPermissionsAdded(permissions), 'permissions.onAdded');
+});
+chrome.permissions.onRemoved.addListener((permissions) => {
+  run(onPermissionsRemoved(permissions), 'permissions.onRemoved');
 });
 chrome.downloads.onChanged.addListener(onDownloadChanged);
 chrome.alarms.onAlarm.addListener((alarm) => {

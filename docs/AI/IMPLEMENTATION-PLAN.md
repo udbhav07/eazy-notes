@@ -378,11 +378,11 @@ Goal: one-key saves in Google Docs and canvas apps, Ctrl+C (⌘C on Mac) plus th
 - Role: full-stack
 - Depends on: T-6.2, T-4.5, T-2.2 (R-3 result)
 - Parallel-safe with: M5 tasks
-- Files owned: `src/popup/views/grant.ts`, `src/popup/components/fallbackSwitch.ts`, `src/sw/fallback.ts` (port + `onAdded`), `src/sw/save.ts` (exports a store-and-announce function that `fallback.ts` calls to finish a pending save), `test/integration/grant.test.ts`, `test/e2e/grant.spec.ts`
+- Files owned: `src/popup/views/grant.ts`, `src/popup/components/fallbackSwitch.ts`, `src/sw/fallback.ts` (port + `onAdded`), `src/sw/save.ts` (exports `storeAndAnnounce` and `failSave`, which `fallback.ts` calls to finish a pending save), `src/sw/index.ts` (`permissions.onRemoved` listener), `src/popup/main.ts` (`renderGrant(root)`), `test/unit/sw/fallback.test.ts` (storage stub), `test/unit/popup/grant.test.ts`, `test/integration/grant.test.ts`, `test/e2e/grant.spec.ts`
 - Steps:
   1. Grant view: short explanation, **Allow** (posts `requesting` on the `grant` port, then `permissions.request` in the same click), **Not now**. Allow or Not now closes the popup; the Not now and expiry toasts go to `pendingSave.tabId`.
   2. SW: on `onAdded`, if `pendingSave` is < 60 s old and its tab is still active, finish the save. Handle port closed before/after `requesting` and expiry as in §8.3.
-  3. Settings switch requests/removes the permission and mirrors `fallbackEnabled`.
+  3. Settings switch requests/removes the permission; the SW mirrors `fallbackEnabled` from `onAdded`/`onRemoved` (§8.3). With the switch off, a fallback hotkey shows the "Can't read the selection here" toast, no prompt.
   4. Tests for each §8.3 branch, plus e2e of the switch.
 - Done when: required commands pass, including e2e. The prompt appears only on first need or from the switch.
 - Commit point: one commit.
@@ -459,11 +459,11 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
 - Role: backend
 - Depends on: T-7.1, T-2.3
 - Parallel-safe with: T-7.2, T-7.3
-- Files owned: `src/sw/google/drive.ts`, `src/sw/google/docs.ts`, `test/fakes/googleFake.ts` (extensions only), `test/unit/sw/google/drive.test.ts`, `docs.test.ts`
+- Files owned: `src/sw/google/drive.ts`, `src/sw/google/docs.ts`, `src/shared/constants.ts` (Drive folder names, the `eazyNotes` appProperties key, MIME types, default content width), `test/fakes/googleFake.ts` (extensions only), `test/unit/sw/google/drive.test.ts`, `docs.test.ts`
 - Steps:
   1. Drive: find/create the folder via `appProperties` and the screenshots subfolder, find/create a Doc by name in the folder, trashed check, rename, `generateIds`, multipart upload, share, delete. Escape names safely in queries.
   2. Docs: get `revisionId`, end-state paragraphs, named ranges, and `batchUpdate` with `requiredRevisionId`.
-  3. Adapters only report outcomes (e.g. `notFound`); they make no product decisions.
+  3. Adapters only report outcomes; they make no product decisions. A missing or trashed file throws a typed 404 `GoogleError` (the classifier maps it to recreate); `deleteFile` returns `false` on a 404.
   4. Tests against the fake, including query escaping.
 - Done when: required commands pass, and each function is one endpoint with typed errors.
 - Commit point: one commit.

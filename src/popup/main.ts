@@ -42,7 +42,7 @@ function show(view: ViewName): void {
       });
       break;
     case 'grant':
-      renderGrant(root, back);
+      renderGrant(root);
       break;
     case 'confirm':
       renderConfirm(root, back);

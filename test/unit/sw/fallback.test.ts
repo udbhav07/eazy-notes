@@ -49,6 +49,7 @@ beforeEach(() => {
       },
     },
     storage: {
+      local: { get: () => Promise.resolve({}) },
       session: {
         get: (key: string) => Promise.resolve(session.has(key) ? { [key]: session.get(key) } : {}),
         set: (items: Record<string, unknown>) => {

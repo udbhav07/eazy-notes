@@ -357,7 +357,7 @@ Indexes: `byNotebookCreated` `[notebookId, createdAt]` (active-notebook list, ex
 | `pendingAlerts` | `{syncFailed?: number, driveFull?: true}` | Second line on the next save toast; cleared after shown (M-53). |
 | `notices` | `{id, kind, notebookId?, at}[]` | One-time banners, dismissible: Doc recreated (M-46), Doc almost full (M-47), organisation blocks sharing. Max 20. |
 | `errorLog` | `{at, opKind, errorClass, code}[]` | Last 20 sync errors for "Copy debug info" (M-52). Never content, titles, URLs or tokens. |
-| `fallbackEnabled` | boolean | Mirrors whether the user turned on the copy fallback switch; truth is `permissions.contains`. |
+| `fallbackEnabled` | boolean | Mirrors whether the user turned on the copy fallback switch; truth is `permissions.contains`. Only the SW writes it: `true` on `permissions.onAdded`, `false` on `permissions.onRemoved` (the popup can't, because Chrome's prompt closes it). Off means a fallback hotkey shows "Can't read the selection here…" with no prompt and no clipboard read. |
 
 ### 5.4 `chrome.storage.session`
 
@@ -768,8 +768,8 @@ Chrome shows the optional-permission prompt only after a click inside the extens
 
 1. Fallback needed and `clipboardRead` not granted → SW stores `pendingSave` and `popupIntent {view:'grant'}`, toasts "One-time setup needed", calls `action.openPopup()`. If `openPopup()` rejects → toast "Click the eazy-notes icon to finish setup"; the grant intent stays valid 60 s, like `pendingSave`.
 2. Popup – permission request opens a `grant` port. **Allow** posts `requesting` then calls `chrome.permissions.request({permissions:['clipboardRead']})` in the same click handler.
-3. SW `permissions.onAdded` → if `pendingSave` < 60 s old and its tab is still active → finish the save.
-4. **Not now** / denied → toast "Can't read the selection here. Use right-click → Save to eazy-notes" in `pendingSave.tabId`, and clear `pendingSave`. Port closed before `requesting` → same. Port closed after `requesting` (Chrome's prompt closes the popup) → wait for `onAdded` until `pendingSave` expires; on expiry → the same toast. After Allow or Not now the grant view closes the popup.
+3. SW `permissions.onAdded` → set `fallbackEnabled=true`; then, if `pendingSave` < 60 s old and its tab is still active → finish the save the same way the hotkey does (`save.ts` `storeAndAnnounce` / `failSave`). `onRemoved` sets `fallbackEnabled=false`. The grant port handler checks the sender like any other message (§7.2).
+4. **Not now** / denied → toast "Can't read the selection here. Use right-click → Save to eazy-notes" in `pendingSave.tabId`, and clear `pendingSave`. Port closed before `requesting` → same. Port closed after `requesting` (Chrome's prompt closes the popup) → wait for `onAdded` until `pendingSave` expires; on expiry → the same toast. The 60 s expiry is a `setTimeout` kept alive like the §6.3 switcher wait (not an alarm; alarms are for sync). Known limit: if Chrome stops the SW, the expiry toast is lost, though the save still expires. **Not now** skips only that save; the next fallback hotkey asks again. After Allow or Not now the grant view closes the popup.
 
 ### 8.4 Disconnect (M-45)
 
