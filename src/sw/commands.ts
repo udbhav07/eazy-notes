@@ -1,6 +1,6 @@
 import { switcher, type SwitcherChoice } from '../page/switcher.ts';
 import { toast } from '../page/ui.ts';
-import { INBOX_ID } from '../shared/constants.ts';
+import { INBOX_ID, SWITCHER_KEEPALIVE_MS, SWITCHER_SELF_CLOSE_MS } from '../shared/constants.ts';
 import { createNotebookNamed, errorMessage, nowSavingTo, text } from '../shared/copy.ts';
 import { getNotebook, listNotebooks } from '../shared/db.ts';
 import { AppError } from '../shared/errors.ts';
@@ -72,11 +72,22 @@ async function showPageSwitcher(tab: chrome.tabs.Tab | undefined): Promise<void>
   const [before = '', after = ''] = createNotebookNamed(LABEL_MARK).split(LABEL_MARK);
   const labels = { search: text.searchNotebooks, createBefore: before, createAfter: after };
   let choice: SwitcherChoice | undefined;
+  // The pick comes back through this call, so the worker must not idle out while it waits.
+  const keepAlive = setInterval(() => {
+    chrome.runtime.getPlatformInfo().catch((error: unknown) => {
+      console.error('[sw] keep-alive ping failed', error);
+    });
+  }, SWITCHER_KEEPALIVE_MS);
   try {
     const [injection] = await chrome.scripting.executeScript({
       target: { tabId, frameIds: [TOP_FRAME] },
       func: switcher,
-      args: [notebooks, (await local.activeNotebookId.get()) ?? INBOX_ID, labels],
+      args: [
+        notebooks,
+        (await local.activeNotebookId.get()) ?? INBOX_ID,
+        labels,
+        SWITCHER_SELF_CLOSE_MS,
+      ],
     });
     choice = injection?.result;
   } catch {
@@ -86,6 +97,8 @@ async function showPageSwitcher(tab: chrome.tabs.Tab | undefined): Promise<void>
       tab?.url !== undefined &&
       !restricted(tab.url, await chrome.extension.isAllowedFileSchemeAccess());
     return reachable ? undefined : pointToIcon(tabId);
+  } finally {
+    clearInterval(keepAlive);
   }
   if (choice) await applyChoice(choice, tabId);
 }

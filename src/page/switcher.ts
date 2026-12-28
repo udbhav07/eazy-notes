@@ -18,6 +18,7 @@ export function switcher(
   notebooks: SwitcherNotebook[],
   activeId: string | undefined,
   labels: SwitcherLabels,
+  selfCloseMs: number,
 ): Promise<SwitcherChoice> {
   const STYLES = `
     :host { all: initial !important; position: fixed !important; top: 16px !important;
@@ -65,6 +66,7 @@ export function switcher(
     let highlighted = 0;
 
     const finish = (choice: SwitcherChoice) => {
+      clearTimeout(closeTimer);
       document.removeEventListener('pointerdown', outside, true);
       host.remove();
       globalThis.eazyNotesSwitcher = undefined;
@@ -73,6 +75,8 @@ export function switcher(
       if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
       resolve(choice);
     };
+    // Nobody picked: leave quietly, so a stuck worker can't leave the switcher on screen for good.
+    const closeTimer = setTimeout(() => finish(null), selfCloseMs);
     const outside = (event: Event) => {
       if (event.target !== host) finish(null);
     };

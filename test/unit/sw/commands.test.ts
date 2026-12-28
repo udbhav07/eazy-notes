@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { switcher, type SwitcherChoice } from '../../../src/page/switcher.ts';
 import { toast } from '../../../src/page/ui.ts';
 
@@ -55,7 +55,11 @@ let openPopupFails: boolean;
 let pageAllowsScripts: boolean;
 let choice: SwitcherChoice;
 let chromeStub: {
-  runtime: { getContexts: ReturnType<typeof vi.fn>; sendMessage: ReturnType<typeof vi.fn> };
+  runtime: {
+    getContexts: ReturnType<typeof vi.fn>;
+    sendMessage: ReturnType<typeof vi.fn>;
+    getPlatformInfo: ReturnType<typeof vi.fn>;
+  };
   action: { openPopup: ReturnType<typeof vi.fn>; setBadgeText: ReturnType<typeof vi.fn> };
   tabs: { query: ReturnType<typeof vi.fn> };
   scripting: { executeScript: ReturnType<typeof vi.fn> };
@@ -81,6 +85,7 @@ beforeEach(() => {
     runtime: {
       getContexts: vi.fn(() => Promise.resolve(popupOpen ? [{}] : [])),
       sendMessage: vi.fn(() => Promise.resolve()),
+      getPlatformInfo: vi.fn(() => Promise.resolve({ os: 'linux' })),
     },
     action: {
       openPopup: vi.fn(() =>
@@ -195,6 +200,7 @@ describe('switch-notebook', () => {
         ],
         'inbox',
         { search: 'Search notebooks', createBefore: 'Create "', createAfter: '"' },
+        240_000,
       ]);
     });
 
@@ -244,6 +250,52 @@ describe('switch-notebook', () => {
       await onCommand('switch-notebook', TAB);
       expect(services.flashBadge).not.toHaveBeenCalled();
       expect(services.setActive).not.toHaveBeenCalled();
+    });
+
+    describe('while the in-page switcher waits', () => {
+      let answer: (value: SwitcherChoice) => void;
+
+      beforeEach(() => {
+        vi.useFakeTimers();
+        chromeStub.scripting.executeScript = vi.fn(({ func }: { func: unknown }) =>
+          func === switcher
+            ? new Promise((resolve) => {
+                answer = (result) => resolve([{ result }]);
+              })
+            : Promise.resolve([{}]),
+        );
+      });
+      afterEach(() => vi.useRealTimers());
+
+      it('pings the service worker every 20 s, and stops once the user answers', async () => {
+        const done = onCommand('switch-notebook', TAB);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(chromeStub.runtime.getPlatformInfo).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(chromeStub.runtime.getPlatformInfo).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(40_000);
+        expect(chromeStub.runtime.getPlatformInfo).toHaveBeenCalledTimes(3);
+        answer(null);
+        await done;
+        await vi.advanceTimersByTimeAsync(120_000);
+        expect(chromeStub.runtime.getPlatformInfo).toHaveBeenCalledTimes(3);
+      });
+
+      it('stops pinging when the injection fails', async () => {
+        chromeStub.scripting.executeScript.mockRejectedValue(new Error('navigated'));
+        await onCommand('switch-notebook', TAB);
+        await vi.advanceTimersByTimeAsync(120_000);
+        expect(chromeStub.runtime.getPlatformInfo).not.toHaveBeenCalled();
+      });
+
+      it('survives a failed ping', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        chromeStub.runtime.getPlatformInfo.mockRejectedValue(new Error('gone'));
+        const done = onCommand('switch-notebook', TAB);
+        await vi.advanceTimersByTimeAsync(20_000);
+        answer(null);
+        await expect(done).resolves.toBeUndefined();
+      });
     });
 
     it('sets the global "!" badge when there is no tab', async () => {

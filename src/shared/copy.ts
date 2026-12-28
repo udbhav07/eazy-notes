@@ -88,6 +88,7 @@ export const text = {
   synced: 'Synced',
   waitingToSync: 'Waiting to sync',
   screenshot: 'Screenshot',
+  openScreenshot: 'Open screenshot full size',
   searchNotes: 'Search notes',
   filterNotes: 'Filter notes',
   retry: 'Retry',
@@ -221,6 +222,9 @@ export function movedTo(notebookName: string): string {
 export function deleteNotebookConfirm(name: string): string {
   return `Delete "${name}"? Its notes move to Inbox. Its Google Doc stays in Drive.`;
 }
+
+/** Tab title of the image viewer. */
+export const viewerTitle = `${text.screenshot} – ${APP_NAME}`;
 
 /** "Now saving to React" (M-18). */
 export function nowSavingTo(notebookName: string): string {

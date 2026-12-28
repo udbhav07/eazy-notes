@@ -295,6 +295,46 @@ test.describe('when Chrome refuses to open the popup (R-2)', () => {
     expect(await page.evaluate(() => document.querySelector('eazy-notes-switcher'))).toBeNull();
   });
 
+  test('keeps the pick when the service worker stops while the switcher waits', async ({
+    context,
+    extensionId,
+  }) => {
+    // Documents an accepted limit: the executeScript call that awaits the pick lives only in the
+    // worker's memory, so a forced stop (a crash or an extension update) drops the pick. The
+    // keep-alive pings prevent the idle stop, but they can't survive this CDP stop.
+    test.fail();
+    const worker = await serviceWorker(context);
+    const reactId = await withReact(context, worker, extensionId);
+    const page = await context.newPage();
+    await page.goto(`${origin}/normal.html`);
+    await grantActiveTab(context, page, extensionId);
+    await pressSwitch(worker);
+    await expect
+      .poll(() => page.evaluate(() => document.querySelector('eazy-notes-switcher') !== null))
+      .toBe(true);
+    // Chrome's idle timeout is ~30 s, so stop the worker through the ServiceWorker domain.
+    const cdp = await context.newCDPSession(page);
+    let status = '';
+    cdp.on('ServiceWorker.workerVersionUpdated', ({ versions }) => {
+      for (const v of versions) if (v.scriptURL.includes(extensionId)) status = v.runningStatus;
+    });
+    await cdp.send('ServiceWorker.enable');
+    await expect.poll(() => status).toBe('running');
+    await cdp.send('ServiceWorker.stopWorker', { versionId: '0' });
+    await expect.poll(() => status).toBe('stopped');
+    await page.keyboard.type('rea');
+    await page.keyboard.press('Enter');
+    // The page side is done either way; read the result from an extension page (wakes the SW).
+    await expect(page.locator('eazy-notes-switcher')).toHaveCount(0);
+    const reader = await context.newPage();
+    await reader.goto(`chrome-extension://${extensionId}/popup.html`);
+    const active = () =>
+      reader.evaluate(
+        async () => (await chrome.storage.local.get('activeNotebookId')).activeNotebookId,
+      );
+    await expect.poll(active).toBe(reactId);
+  });
+
   test('shows "!" on the icon where nothing can be drawn', async ({ context, extensionId }) => {
     const worker = await serviceWorker(context);
     const page = await context.newPage();

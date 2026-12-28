@@ -30,6 +30,11 @@ export const TOAST_PREVIEW_WORDS = 3;
 export const TOAST_PREVIEW_MAX_CHARS = 40;
 export const SCREENSHOT_MIN_SIDE_PX = 5;
 
+// In-page quick switcher fallback (§6.3, R-2): pings keep the service worker alive while it waits;
+// the page closes the switcher on its own well before a user would still expect it to be there.
+export const SWITCHER_KEEPALIVE_MS = 20 * SECOND_MS;
+export const SWITCHER_SELF_CLOSE_MS = 4 * MINUTE_MS;
+
 // Offscreen document (§6.3)
 export const OFFSCREEN_IDLE_MS = 60 * SECOND_MS;
 

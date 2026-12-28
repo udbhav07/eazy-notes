@@ -80,7 +80,13 @@ export function noteRow(note: Note, now: number, actions?: RowActions): HTMLLIEl
   if (note.type === 'image') {
     const thumb = element('img', 'thumb');
     thumb.alt = text.screenshot;
-    row.append(thumb);
+    const link = element('a', 'thumb-link');
+    link.href = `viewer.html?note=${encodeURIComponent(note.id)}`;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.setAttribute('aria-label', text.openScreenshot);
+    link.append(thumb);
+    row.append(link);
   } else {
     row.append(element('p', 'snippet', note.plain.slice(0, SNIPPET_MAX_CHARS)));
   }

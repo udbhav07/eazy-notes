@@ -269,6 +269,7 @@ Goal: the user can manage everything locally: see, search and filter notes, swit
   4. E2E: journey 1 (Ctrl+Shift+Y → type "rea" → Enter), create-from-switcher, keyboard only, page selection kept, plus an axe scan of the picker (installs `@axe-core/playwright`).
 - Done when: required commands pass, including e2e, and the axe scan of the picker has no violations.
 - Commit point: one commit.
+- Follow-up (R-2 keep-alive, Architecture §6.3 "Quick switcher", §18 R-2): while `sw/commands.ts` waits on the in-page switcher it calls `chrome.runtime.getPlatformInfo` every ~20 s, and the in-page switcher closes itself silently after ~4 min with no pick (both as named constants). Files owned for this fix: `src/sw/commands.ts`, `src/page/switcher.ts`, `src/shared/constants.ts`, `test/unit/sw/commands.test.ts`, `test/unit/page/switcher.test.ts`, `test/e2e/switcher.spec.ts` (the case where the SW is stopped while the switcher waits covers the keep-alive; the forced-stop case stays `test.fail()` and documents the known limit). Done when: required commands pass, including e2e.
 
 ### T-4.4 — Move and delete in the note list
 - PRD: M-19 (local), M-26
@@ -312,7 +313,7 @@ Goal: Ctrl+Shift+S → drag → an exact crop is saved as an image note with a t
 - Role: full-stack (SW + page)
 - Depends on: T-3.6
 - Parallel-safe with: T-5.2, M4 tasks, M6 tasks
-- Files owned: `src/page/ui.ts` (adds `overlay`), `src/sw/screenshot.ts`, `test/unit/sw/screenshot.test.ts`, `test/e2e/screenshot.spec.ts`
+- Files owned: `src/page/ui.ts` (adds `overlay`), `src/sw/screenshot.ts`, `src/sw/save.ts` (exports `activeNotebook`, `announceSaved` and `reportFailure`, no logic change; `showToast` stays private, so `screenshot.ts` reuses them), `test/unit/sw/screenshot.test.ts`, `test/e2e/screenshot.spec.ts`
 - Steps:
   1. Overlay: first remove any eazy-notes toast (so it isn't captured), then a full-viewport fixed layer that dims the page with a crosshair cursor, blocks wheel, keys (except Esc) and pointer events, and lets the user drag a rectangle. Esc and < 5×5 cancel silently (no toast). Return `{rect, innerWidth}`, remove itself and wait 2 animation frames.
   2. SW: `captureVisibleTab` → crop with `OffscreenCanvas` using `crop.ts` → PNG plus a ~240 px thumbnail → one transaction (note + image + thumb + op) → toast.
@@ -327,7 +328,7 @@ Goal: Ctrl+Shift+S → drag → an exact crop is saved as an image note with a t
 - Role: frontend
 - Depends on: T-4.4
 - Parallel-safe with: T-5.1, M6 tasks
-- Files owned: `src/popup/components/noteRow.ts` (thumbnail), `src/viewer/viewer.html`, `src/viewer/viewer.ts`, `test/e2e/viewer.spec.ts`
+- Files owned: `src/popup/components/noteRow.ts` (thumbnail), `src/viewer/viewer.html`, `src/viewer/viewer.ts`, `src/shared/copy.ts` (viewer strings, additions only), `src/popup/popup.html` (one CSS rule, `.thumb-link`), `test/unit/viewer/viewer.test.ts`, `test/unit/popup/noteRow.test.ts`, `test/e2e/viewer.spec.ts`
 - Steps:
   1. Load the row thumbnail lazily from `thumbs` via object URL, and revoke it on unmount.
   2. Clicking a thumbnail opens `viewer.html?note=<id>` in a new tab. The viewer reads the image Blob itself.
@@ -359,8 +360,8 @@ Goal: one-key saves in Google Docs and canvas apps, Ctrl+C (⌘C on Mac) plus th
 - PRD: M-02 (frames/PDF via right-click), M-06, M-07, M-09, M-22 (first words in toast)
 - Architecture refs: §6.1 step 4, §6.3 "Copy fallback", §5.4 `lastFallbackHash`, §10.2 Capture
 - Role: backend (SW)
-- Depends on: T-6.1, T-3.6, T-2.2 (R-1, R-8, R-21 results)
-- Parallel-safe with: M4, M5 tasks
+- Depends on: T-6.1, T-3.6, T-5.1 (`sw/save.ts`), T-2.2 (R-1, R-8, R-21 results)
+- Parallel-safe with: M4 tasks, M5 tasks except T-5.1
 - Files owned: `src/sw/fallback.ts`, `src/sw/save.ts` (calls fallback), `src/page/capture.ts` (adds `copy()`), `test/unit/sw/fallback.test.ts`, `test/integration/fallback.test.ts`
 - Steps:
   1. Mode A (Architecture §6.3 "Copy fallback"): save the clipboard (`""` if it held an image or nothing) → write a random sentinel → `capture.copy()` in the page (reached like `capture`, §6.1 step 5) → read → always restore the previous text, also when the read gave the sentinel. Sentinel still there → the page didn't copy → "Press <copy key> first, or right-click → Save to eazy-notes".
