@@ -162,6 +162,13 @@ export const text = {
   driveFullAlert: 'Google Drive is full. Notes are waiting to sync.',
 } as const;
 
+/** Connect errors (§8.1). */
+export const connectError = {
+  noChromeAccount: 'Sign in to Chrome first',
+  signInDisabled: 'Chrome sign-in is turned off on this device',
+  notGranted: "Google access wasn't granted. Try again and allow access.",
+} as const;
+
 /** Error text for every code except `clipboard-stale`, which needs the copy key. */
 const errorText: Readonly<Record<Exclude<ErrorCode, 'clipboard-stale'>, string>> = {
   'nothing-selected': text.nothingSelected,
@@ -180,6 +187,9 @@ const errorText: Readonly<Record<Exclude<ErrorCode, 'clipboard-stale'>, string>>
   'notebook-not-found': 'This notebook no longer exists',
   'undo-expired': 'Too late to undo',
   'google-not-connected': 'Connect Google first',
+  'google-no-chrome-account': connectError.noChromeAccount,
+  'google-sign-in-disabled': connectError.signInDisabled,
+  'google-not-granted': connectError.notGranted,
   'google-reconnect': text.reconnectGoogle,
   'google-wrong-account': 'Chrome is signed into a different Google account. Reconnect to use it.',
   'google-drive-full': text.driveFull,
@@ -301,13 +311,6 @@ export function docAlmostFull(notebookName: string): string {
 export function sharingBlocked(notebookName: string): string {
   return `Your organisation blocks link sharing, so screenshots can't be added to the ${notebookName} Doc`;
 }
-
-/** Connect errors (§8.1). */
-export const connectError = {
-  noChromeAccount: 'Sign in to Chrome first',
-  signInDisabled: 'Chrome sign-in is turned off on this device',
-  notGranted: "Google access wasn't granted. Try again and allow access.",
-} as const;
 
 /** "Last backup: 3 days ago" (M-35). */
 export function lastBackup(days: number): string {

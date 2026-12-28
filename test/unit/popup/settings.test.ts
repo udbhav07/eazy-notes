@@ -17,6 +17,10 @@ function stubChrome(commands: Command[], declaredKeys: Record<string, string | u
   vi.stubGlobal('__SUPPORT_URL__', '');
   vi.stubGlobal('__PRIVACY_POLICY_URL__', '');
   vi.stubGlobal('chrome', {
+    storage: {
+      local: { get: () => Promise.resolve({}) },
+      onChanged: { addListener: () => undefined, removeListener: () => undefined },
+    },
     commands: { getAll: () => Promise.resolve(commands) },
     runtime: {
       getPlatformInfo: () => Promise.resolve({ os: 'linux' }),

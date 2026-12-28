@@ -21,6 +21,9 @@ export type ErrorCode =
   | 'undo-expired'
   // Google
   | 'google-not-connected'
+  | 'google-no-chrome-account'
+  | 'google-sign-in-disabled'
+  | 'google-not-granted'
   | 'google-reconnect'
   | 'google-wrong-account'
   | 'google-drive-full'

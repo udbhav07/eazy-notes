@@ -78,3 +78,8 @@ export const DRIVE_APP_PROPERTY_KEY = 'eazyNotes';
 /** Docs' default US Letter page (612 pt) with 72 pt side margins, used when `documentStyle` omits them. */
 export const DOC_DEFAULT_MARGIN_PT = 72;
 export const DOC_DEFAULT_CONTENT_WIDTH_PT = 468;
+
+// Google auth (§8)
+export const GOOGLE_DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+export const GOOGLE_REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
+export const DRIVE_FOLDER_URL = 'https://drive.google.com/drive/folders/';

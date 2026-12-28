@@ -9,6 +9,8 @@ export type GoogleState = {
   folderId?: string;
   screenshotsFolderId?: string;
   pausedReason?: 'driveFull';
+  /** Chrome's current account when it differs from the connected one (§8.2). */
+  wrongAccountEmail?: string;
 };
 
 export type DocCacheEntry = {
