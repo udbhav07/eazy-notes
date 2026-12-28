@@ -10,7 +10,8 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 ## Active work
 | Task ID | Owner (agent name) | Started | Notes |
 |---|---|---|---|
-| — | — | — | — |
+| T-7.1 | bd-7-1 | 2026-12-28 | Started alongside M6 at the user's request ("do things in parallel"); no shared files |
+| T-7.2 | bd-7-2 | 2026-12-28 | Same |
 
 ## Task board
 
@@ -43,14 +44,14 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 - [x] T-5.2 — Thumbnails and image viewer (commit: b7bf901)
 
 ### M6 — Copy fallback
-- [ ] T-6.1 — Offscreen document and clipboard
+- [x] T-6.1 — Offscreen document and clipboard (commit: see next entry)
 - [ ] T-6.2 — Fallback save modes A and B
 - [ ] T-6.3 — Clipboard permission hand-off
 
 ### M7 — Google Docs sync
 - [ ] T-7.1 — Google fake and HTTP client
 - [ ] T-7.2 — Error classifier
-- [ ] T-7.3 — Doc request builders
+- [x] T-7.3 — Doc request builders (commit: 6710a8e)
 - [ ] T-7.4 — Google connect, disconnect and account checks
 - [ ] T-7.5 — Drive and Docs adapters
 - [ ] T-7.6 — Sync runner and text append
@@ -136,6 +137,9 @@ Required by IMPLEMENTATION-PLAN M2 (Architecture §18). A fallback listed in §1
 | 2026-12-28 | T-5.2 adds `test/unit/viewer/viewer.test.ts` and `test/unit/popup/noteRow.test.ts`, and one CSS rule (`.thumb-link`) in `src/popup/popup.html` so the thumbnail's focus ring is visible. | docs/internal coding-guidelines T0 needs unit tests for new behaviour; the plan's Files owned list only the e2e. | IMPLEMENTATION-PLAN T-5.2 Files owned | IMPLEMENTATION-PLAN T-5.2 Files owned (2026-12-28) |
 | 2026-12-28 | T-5.1 also edits `src/sw/save.ts`: exports `activeNotebook`, `announceSaved` and `reportFailure` (no logic change; `showToast` stays private, unused outside save.ts) so `sw/screenshot.ts` reuses them. | Avoids copying ~40 lines of the save-text slice (coding-guidelines G5); no running task owns save.ts. Raised by fs-5-1. | IMPLEMENTATION-PLAN T-5.1 Files owned; T-6.2 Depends on and Parallel-safe (2026-12-28) |
 | 2026-12-28 | R-2 in-page switcher: while `sw/commands.ts` waits on the in-page switcher, it calls a cheap extension API (e.g. `chrome.runtime.getPlatformInfo`) every ~20 s to reset Chrome's idle timer, and the in-page switcher closes itself silently after ~4 min with no pick (constants in `shared/constants.ts`). Pages still never message the SW. Known limit: a forced SW stop (crash, update) while it's open loses the pick; the forced-stop e2e stays `test.fail()` and documents this. | The e2e showed the pick is lost when the SW stops while waiting; letting the page message the SW would break §7.3/§13. Decided by the user. | ARCHITECTURE §6.3 Quick switcher, §18 R-2; IMPLEMENTATION-PLAN T-4.3 (or a follow-up note) | ARCHITECTURE §6.3 Quick switcher, §18 R-2; IMPLEMENTATION-PLAN T-4.3 follow-up bullet (2026-12-28) |
+| 2026-12-28 | T-6.1 also edits `src/shared/messages.ts` (type-only): `OffscreenRequest`/`OffscreenReply` live there so `sw/offscreenHost.ts` and `offscreen/main.ts` share one definition. | ESLint layer rules forbid sw↔offscreen imports; duplicated types would drift (coding-guidelines G5). Raised by rv-6-1. | IMPLEMENTATION-PLAN T-6.1 Files owned | pending |
+| 2026-12-28 | `classify()` (T-7.2) is called only on errors, so its result has no `success` variant. It returns `transient` / `permanent` / `pause` / `recreate` / `revisionConflict`, and takes a `step` (`docInsert` \| `imageShare` \| `other`) plus a `rebuilds` count. A too-large insert maps to `google-doc-too-big`. | §10.2 needs the step to tell apart an insert's FAILED_PRECONDITION from a 403 on image sharing, and to cap revision rebuilds at 3. Raised by bd-7-2; rv-7-2 found no doc contradiction. | IMPLEMENTATION-PLAN T-7.2 step 1; ARCHITECTURE §5 sequence and §15.1 `classify` | pending |
+| 2026-12-28 | T-7.3 also owns `test/unit/sw/google/docModel.ts`, a small fake Doc that applies the built requests, used by the buildAppend/buildRemove table tests. T-7.6's integration tests must also run buildAppend/buildRemove end to end against `googleFake` to catch any gap between the two models. `DocEndState.contentWidthPt` is required, so callers (T-7.5/T-7.6) must pass the Doc's content width. | §15.1 wants pure table tests; googleFake's request applier is reachable only through fetch. Raised by rv-7-3. | IMPLEMENTATION-PLAN T-7.3 Files owned, T-7.6 steps | pending |
 
 ## Deviations from docs
 Anything built differently from PRD.md or ARCHITECTURE.md, and why. Each one needs the user's approval. Pre-approved §18 fallbacks go under Spike results, not here; a fallback that changes what a doc says also gets a Decisions row.

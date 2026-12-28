@@ -22,6 +22,13 @@ export type MessageType = Message['type'];
 export type AppErrorShape = { code: ErrorCode; message: string; retryable: boolean };
 export type Reply<T> = { ok: true; data: T } | { ok: false; error: AppErrorShape };
 
+/** Requests the service worker sends to the offscreen document (§7.3). */
+export type OffscreenRequest =
+  | { target: 'offscreen'; type: 'clipboardRead' }
+  | { target: 'offscreen'; type: 'clipboardWrite'; text: string };
+
+export type OffscreenReply = { ok: true; text: string } | { ok: false; code: ErrorCode };
+
 export type DebugInfo = { version: string };
 
 /** What each message's successful reply carries. */
