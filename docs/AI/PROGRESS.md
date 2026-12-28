@@ -10,7 +10,7 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 ## Active work
 | Task ID | Owner (agent name) | Started | Notes |
 |---|---|---|---|
-| T-7.1 | bd-7-1 | 2026-12-28 | Started alongside M6 at the user's request ("do things in parallel"); no shared files |
+| T-6.2 | bd-6-2 | 2026-12-28 | Started after T-6.1 (35a17f3) |
 | T-7.2 | bd-7-2 | 2026-12-28 | Same |
 
 ## Task board
@@ -44,12 +44,12 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 - [x] T-5.2 — Thumbnails and image viewer (commit: b7bf901)
 
 ### M6 — Copy fallback
-- [x] T-6.1 — Offscreen document and clipboard (commit: see next entry)
+- [x] T-6.1 — Offscreen document and clipboard (commit: 35a17f3)
 - [ ] T-6.2 — Fallback save modes A and B
 - [ ] T-6.3 — Clipboard permission hand-off
 
 ### M7 — Google Docs sync
-- [ ] T-7.1 — Google fake and HTTP client
+- [x] T-7.1 — Google fake and HTTP client (commit: see next entry)
 - [ ] T-7.2 — Error classifier
 - [x] T-7.3 — Doc request builders (commit: 6710a8e)
 - [ ] T-7.4 — Google connect, disconnect and account checks
