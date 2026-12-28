@@ -10,7 +10,7 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 ## Active work
 | Task ID | Owner (agent name) | Started | Notes |
 |---|---|---|---|
-| T-7.5 | bd-7-1 | 2026-12-28 | Started after T-7.1 |
+| T-6.3 | fs-6-3 | 2026-12-28 | Started after T-6.2 (dc26d9f); last M6 task |
 
 ## Task board
 
@@ -44,7 +44,7 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 
 ### M6 — Copy fallback
 - [x] T-6.1 — Offscreen document and clipboard (commit: 35a17f3)
-- [x] T-6.2 — Fallback save modes A and B (commit: see next entry)
+- [x] T-6.2 — Fallback save modes A and B (commit: dc26d9f)
 - [ ] T-6.3 — Clipboard permission hand-off
 
 ### M7 — Google Docs sync
@@ -52,7 +52,7 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 - [x] T-7.2 — Error classifier (commit: f9bc8be)
 - [x] T-7.3 — Doc request builders (commit: 6710a8e)
 - [ ] T-7.4 — Google connect, disconnect and account checks
-- [ ] T-7.5 — Drive and Docs adapters
+- [x] T-7.5 — Drive and Docs adapters (commit: see next entry)
 - [ ] T-7.6 — Sync runner and text append
 - [ ] T-7.7 — Image append and public-link cleanup
 - [ ] T-7.8 — Move and rename sync ops
@@ -140,9 +140,9 @@ Required by IMPLEMENTATION-PLAN M2 (Architecture §18). A fallback listed in §1
 | 2026-12-28 | `classify()` (T-7.2) is called only on errors, so its result has no `success` variant. It returns `transient` / `permanent` / `pause` / `recreate` / `revisionConflict`, and takes a `step` (`docInsert` \| `imageShare` \| `other`) plus a `rebuilds` count. A too-large insert maps to `google-doc-too-big`. | §10.2 needs the step to tell apart an insert's FAILED_PRECONDITION from a 403 on image sharing, and to cap revision rebuilds at 3. Raised by bd-7-2; rv-7-2 found no doc contradiction. | IMPLEMENTATION-PLAN T-7.2 step 1; ARCHITECTURE §5 sequence and §15.1 `classify` | ARCHITECTURE §5 sequence, §10.3; IMPLEMENTATION-PLAN T-7.2 steps 1, 4 (2026-12-28) |
 | 2026-12-28 | T-7.3 also owns `test/unit/sw/google/docModel.ts`, a small fake Doc that applies the built requests, used by the buildAppend/buildRemove table tests. T-7.6's integration tests must also run buildAppend/buildRemove end to end against `googleFake` to catch any gap between the two models. `DocEndState.contentWidthPt` is required, so callers (T-7.5/T-7.6) must pass the Doc's content width. | §15.1 wants pure table tests; googleFake's request applier is reachable only through fetch. Raised by rv-7-3. | IMPLEMENTATION-PLAN T-7.3 Files owned, T-7.6 steps | ARCHITECTURE §15.1, §15.2; IMPLEMENTATION-PLAN T-7.3 Files owned and step 3, T-7.6 step 5 (2026-12-28) |
 | 2026-12-28 | Google errors carry two fields: `reason` (Drive's `errors[0].reason`) and `apiStatus` (top-level `error.status`). Docs API errors have no `errors[]`, so the classifier keys Docs replies on `apiStatus`: 400 FAILED_PRECONDITION on an insert → too large, and 403 PERMISSION_DENIED with no reason → recreate. The exception is a message about insufficient authentication scopes, which → global pause, reconnect. `classify.ts` keeps structural copies of `GoogleError`/`NetworkError`, because the pure-module lint rule bans importing `sw/google/client.ts`; its tests use the real classes. | §7.4/§10.2 assume `errors[0].reason`, but Docs replies carry only `error.status` (R-22/R-23). Raised by rv-7-1/rv-7-2 reviews. | ARCHITECTURE §7.4, §10.1, §10.2 | ARCHITECTURE §7.4, §10.1, §10.3 (2026-12-28) |
-| 2026-12-28 | T-6.2 also edits `test/unit/sw/save.test.ts`, deleting the obsolete M3 test 'points to right-click and saves nothing on a fallback page'. It also edits `test/unit/page/capture.test.ts` to add a `copy()` test. In Copy fallback mode A, the previous clipboard text is held in a service-worker local variable for one save, and never stored or logged: T-6.1's API is plain read/write, and §4.2 forbids the offscreen document from keeping clipboard contents. | The deleted test asserted the interim behaviour that the 2026-12-07 row says T-6.2 replaces. §6.3 says 'offscreen memory only', which contradicts §4.2. Raised by rv-6-2. | IMPLEMENTATION-PLAN T-6.2 Files owned; ARCHITECTURE §6.3 Copy fallback mode A | pending (partly: ARCHITECTURE §5.1, §6.3 done 2026-12-28; T-6.2 Files owned after T-6.2 ends) |
+| 2026-12-28 | T-6.2 also edits `test/unit/sw/save.test.ts`, deleting the obsolete M3 test 'points to right-click and saves nothing on a fallback page'. It also edits `test/unit/page/capture.test.ts` to add a `copy()` test. In Copy fallback mode A, the previous clipboard text is held in a service-worker local variable for one save, and never stored or logged: T-6.1's API is plain read/write, and §4.2 forbids the offscreen document from keeping clipboard contents. | The deleted test asserted the interim behaviour that the 2026-12-07 row says T-6.2 replaces. §6.3 says 'offscreen memory only', which contradicts §4.2. Raised by rv-6-2. | IMPLEMENTATION-PLAN T-6.2 Files owned; ARCHITECTURE §6.3 Copy fallback mode A | ARCHITECTURE §5.1, §6.3; IMPLEMENTATION-PLAN T-6.2 Files owned (2026-12-28) |
 | 2026-12-28 | T-6.3 also edits `src/sw/save.ts`, to export a store-and-announce function that `fallback.ts` calls to finish a pending save. | The grant flow (§8.3 step 3) must finish the save the same way the hotkey does. Raised by rv-6-2. | IMPLEMENTATION-PLAN T-6.3 Files owned and Depends on | IMPLEMENTATION-PLAN T-6.3 Files owned (2026-12-28) |
-| 2026-12-28 | T-7.5: the §7.4 remove read's field mask also asks for `revisionId`, because the remove write uses `requiredRevisionId`. Adapters report a missing or trashed file by throwing a typed 404 `GoogleError`, which classify maps to recreate. The exception is `deleteFile`, where a 404 returns `false` (cleanup done). T-7.5 also edits `src/shared/constants.ts` to add the Drive folder names, the `eazyNotes` appProperties key, the MIME types and the default content width. | The remove needs a revision for its conditional write. A typed error is the adapter's 'notFound' report (§4.2), and the runner decides per op. CLAUDE.md puts constants in constants.ts. Raised by rv-7-2. | ARCHITECTURE §7.4 remove mask; IMPLEMENTATION-PLAN T-7.5 step 3 and Files owned | pending |
+| 2026-12-28 | T-7.5: the §7.4 remove read's field mask also asks for `revisionId`, because the remove write uses `requiredRevisionId`. Adapters report a missing or trashed file by throwing a typed 404 `GoogleError`, which classify maps to recreate. The exception is `deleteFile`, where a 404 returns `false` (cleanup done). T-7.5 also edits `src/shared/constants.ts` to add the Drive folder names, the `eazyNotes` appProperties key, the MIME types and the default content width. | The remove needs a revision for its conditional write. A typed error is the adapter's 'notFound' report (§4.2), and the runner decides per op. CLAUDE.md puts constants in constants.ts. Raised by rv-7-2. | ARCHITECTURE §7.4 remove mask; IMPLEMENTATION-PLAN T-7.5 step 3 and Files owned | pending (partly: ARCHITECTURE §7.4 done 2026-12-28; T-7.5 step 3 and Files owned after T-7.5 ends) |
 
 ## Deviations from docs
 Anything built differently from PRD.md or ARCHITECTURE.md, and why. Each one needs the user's approval. Pre-approved §18 fallbacks go under Spike results, not here; a fallback that changes what a doc says also gets a Decisions row.

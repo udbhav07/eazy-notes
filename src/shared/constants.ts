@@ -68,3 +68,13 @@ export const SYNC_MAX_KILLS = 5;
 export const REVISION_CONFLICT_MAX_REBUILDS = 3;
 export const ALARM_MIN_DELAY_MS = 30 * SECOND_MS;
 export const DRIVE_FULL_RECHECK_MS = 30 * MINUTE_MS;
+
+// Google Drive / Docs (§6.4 Discovery)
+export const DRIVE_FOLDER_MIME = 'application/vnd.google-apps.folder';
+export const DRIVE_DOC_MIME = 'application/vnd.google-apps.document';
+export const DRIVE_ROOT_FOLDER_NAME = 'eazy-notes';
+export const DRIVE_SCREENSHOTS_FOLDER_NAME = 'screenshots';
+export const DRIVE_APP_PROPERTY_KEY = 'eazyNotes';
+/** Docs' default US Letter page (612 pt) with 72 pt side margins, used when `documentStyle` omits them. */
+export const DOC_DEFAULT_MARGIN_PT = 72;
+export const DOC_DEFAULT_CONTENT_WIDTH_PT = 468;

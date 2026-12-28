@@ -362,7 +362,7 @@ Goal: one-key saves in Google Docs and canvas apps, Ctrl+C (⌘C on Mac) plus th
 - Role: backend (SW)
 - Depends on: T-6.1, T-3.6, T-5.1 (`sw/save.ts`), T-2.2 (R-1, R-8, R-21 results)
 - Parallel-safe with: M4 tasks, M5 tasks except T-5.1
-- Files owned: `src/sw/fallback.ts`, `src/sw/save.ts` (calls fallback), `src/page/capture.ts` (adds `copy()`), `test/unit/sw/fallback.test.ts`, `test/integration/fallback.test.ts`
+- Files owned: `src/sw/fallback.ts`, `src/sw/save.ts` (calls fallback), `src/page/capture.ts` (adds `copy()`), `test/unit/sw/fallback.test.ts`, `test/unit/sw/save.test.ts` (drops the obsolete M3 fallback test), `test/unit/page/capture.test.ts` (`copy()`), `test/integration/fallback.test.ts`
 - Steps:
   1. Mode A (Architecture §6.3 "Copy fallback"): save the clipboard (`""` if it held an image or nothing) → write a random sentinel → `capture.copy()` in the page (reached like `capture`, §6.1 step 5) → read → always restore the previous text, also when the read gave the sentinel. Sentinel still there → the page didn't copy → "Press <copy key> first, or right-click → Save to eazy-notes".
   2. Mode B: read what the user copied with <copy key>. Empty → the same "Press <copy key> first…" toast.

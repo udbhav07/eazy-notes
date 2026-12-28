@@ -703,11 +703,11 @@ All through `google/client.ts`: `Authorization: Bearer`, `AbortSignal.timeout(25
 | Account | `GET drive/v3/about?fields=user(emailAddress,permissionId)` |
 | Find folder / Doc | `GET drive/v3/files?q=…` (`appProperties`, name, parent, mimeType, `trashed=false`; exact queries in §6.4 Discovery). The folder query has no parent filter, so it searches anywhere in Drive. |
 | Create folder / Doc | `POST drive/v3/files` (Docs created as `application/vnd.google-apps.document` with parent) |
-| Trashed check | `GET drive/v3/files/{id}?fields=trashed` |
+| Trashed check | `GET drive/v3/files/{id}?fields=trashed` (a missing or trashed file is reported as a typed 404 `GoogleError`, which the classifier maps to recreate; `deleteFile` instead returns `false` on a 404, meaning the cleanup is already done) |
 | Rename Doc | `PATCH drive/v3/files/{id}` `{name}` |
 | Screenshot upload | `GET drive/v3/files/generateIds` → `POST upload/drive/v3/files?uploadType=multipart` |
 | Share / unshare | `POST drive/v3/files/{id}/permissions` `{type:'anyone', role:'reader'}`; `DELETE drive/v3/files/{id}` |
-| Read Doc | `GET docs/v1/documents/{id}?fields=…`: `revisionId` (cheap check); `revisionId,documentStyle,body.content(startIndex,endIndex,paragraph(elements(startIndex,endIndex,textRun(content))))` (end state); `namedRanges` (lost-reply check); `namedRanges,body.content(startIndex,endIndex,paragraph(elements(startIndex,endIndex,textRun(content))))` (remove) |
+| Read Doc | `GET docs/v1/documents/{id}?fields=…`: `revisionId` (cheap check); `revisionId,documentStyle,body.content(startIndex,endIndex,paragraph(elements(startIndex,endIndex,textRun(content))))` (end state); `namedRanges` (lost-reply check); `revisionId,namedRanges,body.content(startIndex,endIndex,paragraph(elements(startIndex,endIndex,textRun(content))))` (remove; the write uses `requiredRevisionId`) |
 | Write Doc | `POST docs/v1/documents/{id}:batchUpdate` with `writeControl.requiredRevisionId` |
 | Revoke | `POST https://oauth2.googleapis.com/revoke` (token in form body) |
 
