@@ -11,7 +11,7 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 | Task ID | Owner (agent name) | Started | Notes |
 |---|---|---|---|
 | T-6.2 | bd-6-2 | 2026-12-28 | Started after T-6.1 (35a17f3) |
-| T-7.2 | bd-7-2 | 2026-12-28 | Same |
+| T-7.5 | bd-7-1 | 2026-12-28 | Started after T-7.1 |
 
 ## Task board
 
@@ -49,8 +49,8 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 - [ ] T-6.3 — Clipboard permission hand-off
 
 ### M7 — Google Docs sync
-- [x] T-7.1 — Google fake and HTTP client (commit: see next entry)
-- [ ] T-7.2 — Error classifier
+- [x] T-7.1 — Google fake and HTTP client (commit: 9d1b87a)
+- [x] T-7.2 — Error classifier (commit: see next entry)
 - [x] T-7.3 — Doc request builders (commit: 6710a8e)
 - [ ] T-7.4 — Google connect, disconnect and account checks
 - [ ] T-7.5 — Drive and Docs adapters
@@ -140,6 +140,7 @@ Required by IMPLEMENTATION-PLAN M2 (Architecture §18). A fallback listed in §1
 | 2026-12-28 | T-6.1 also edits `src/shared/messages.ts` (type-only): `OffscreenRequest`/`OffscreenReply` live there so `sw/offscreenHost.ts` and `offscreen/main.ts` share one definition. | ESLint layer rules forbid sw↔offscreen imports; duplicated types would drift (coding-guidelines G5). Raised by rv-6-1. | IMPLEMENTATION-PLAN T-6.1 Files owned | pending |
 | 2026-12-28 | `classify()` (T-7.2) is called only on errors, so its result has no `success` variant. It returns `transient` / `permanent` / `pause` / `recreate` / `revisionConflict`, and takes a `step` (`docInsert` \| `imageShare` \| `other`) plus a `rebuilds` count. A too-large insert maps to `google-doc-too-big`. | §10.2 needs the step to tell apart an insert's FAILED_PRECONDITION from a 403 on image sharing, and to cap revision rebuilds at 3. Raised by bd-7-2; rv-7-2 found no doc contradiction. | IMPLEMENTATION-PLAN T-7.2 step 1; ARCHITECTURE §5 sequence and §15.1 `classify` | pending |
 | 2026-12-28 | T-7.3 also owns `test/unit/sw/google/docModel.ts`, a small fake Doc that applies the built requests, used by the buildAppend/buildRemove table tests. T-7.6's integration tests must also run buildAppend/buildRemove end to end against `googleFake` to catch any gap between the two models. `DocEndState.contentWidthPt` is required, so callers (T-7.5/T-7.6) must pass the Doc's content width. | §15.1 wants pure table tests; googleFake's request applier is reachable only through fetch. Raised by rv-7-3. | IMPLEMENTATION-PLAN T-7.3 Files owned, T-7.6 steps | pending |
+| 2026-12-28 | Google errors carry two fields: `reason` (Drive's `errors[0].reason`) and `apiStatus` (top-level `error.status`). Docs API errors have no `errors[]`, so the classifier keys Docs replies on `apiStatus`: 400 FAILED_PRECONDITION on an insert → too large, and 403 PERMISSION_DENIED with no reason → recreate. The exception is a message about insufficient authentication scopes, which → global pause, reconnect. `classify.ts` keeps structural copies of `GoogleError`/`NetworkError`, because the pure-module lint rule bans importing `sw/google/client.ts`; its tests use the real classes. | §7.4/§10.2 assume `errors[0].reason`, but Docs replies carry only `error.status` (R-22/R-23). Raised by rv-7-1/rv-7-2 reviews. | ARCHITECTURE §7.4, §10.1, §10.2 | pending |
 
 ## Deviations from docs
 Anything built differently from PRD.md or ARCHITECTURE.md, and why. Each one needs the user's approval. Pre-approved §18 fallbacks go under Spike results, not here; a fallback that changes what a doc says also gets a Decisions row.
