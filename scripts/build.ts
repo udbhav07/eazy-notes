@@ -58,6 +58,9 @@ const STATIC_FILES = [
   'viewer/viewer.html',
 ] as const;
 
+// Copied into dist/<target>/icons/ (the manifest and notifications refer to icons/icon-N.png).
+const ICON_FILES = ['icon-16.png', 'icon-32.png', 'icon-48.png', 'icon-128.png'] as const;
+
 export const BUNDLE_BUDGETS: Readonly<Record<string, number>> = {
   'sw.js': 150 * KB,
   'popup.js': 100 * KB,
@@ -157,6 +160,11 @@ function copyStaticFiles(srcDir: string, outDir: string) {
   for (const file of STATIC_FILES) {
     const path = join(srcDir, file);
     if (existsSync(path)) copyFileSync(path, join(outDir, basename(file)));
+  }
+  const iconsDir = join(srcDir, 'icons');
+  mkdirSync(join(outDir, 'icons'), { recursive: true });
+  for (const file of ICON_FILES) {
+    copyFileSync(join(iconsDir, file), join(outDir, 'icons', file));
   }
 }
 

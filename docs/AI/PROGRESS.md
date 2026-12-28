@@ -15,8 +15,8 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 ## Active work
 | Task ID | Owner (agent name) | Started | Notes |
 |---|---|---|---|
-| T-7.9 | fs-7-9 | 2026-12-29 | Same |
-| T-7.10 | bd-7-10 | 2026-12-29 | Same |
+| T-7.8 | bd-7-7 | 2026-12-29 | Started after T-7.7 (be867a2) |
+| T-7.9 | fs-7-9 | 2026-12-29 | Started after the user approved M6 |
 
 ## Task board
 
@@ -60,10 +60,10 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 - [x] T-7.4 — Google connect, disconnect and account checks (commit: 75bf5c7)
 - [x] T-7.5 — Drive and Docs adapters (commit: 7bdeb67)
 - [x] T-7.6 — Sync runner and text append (commit: 9aa07b5)
-- [x] T-7.7 — Image append and public-link cleanup (commit: see next entry)
+- [x] T-7.7 — Image append and public-link cleanup (commit: be867a2)
 - [ ] T-7.8 — Move and rename sync ops
 - [ ] T-7.9 — Sync status in the popup
-- [ ] T-7.10 — Sync alerts and debug info
+- [x] T-7.10 — Sync alerts and debug info (commit: see next entry)
 
 ### M8 — Export and first run
 - [ ] T-8.1 — Export and backup reminder

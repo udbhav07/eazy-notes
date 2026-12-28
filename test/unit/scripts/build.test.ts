@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -167,15 +167,20 @@ describe('findBudgetViolations', () => {
 describe('build', () => {
   const srcDir = () => join(dir, 'src');
   const outDir = () => join(dir, 'dist');
+  const writeIcons = () => {
+    for (const size of [16, 32, 48, 128]) writeFile(`src/icons/icon-${size}.png`, 'png');
+  };
 
   it('succeeds with no sources, no manifest and no config', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    writeIcons();
     await expect(
       build({ srcDir: srcDir(), outDir: outDir(), target: 'dev', config: {} }),
     ).resolves.toBeUndefined();
   });
 
   it('bundles existing entries and writes the merged manifest', async () => {
+    writeIcons();
     writeFile('src/sw/index.ts', 'console.log("sw");');
     writeFile('src/popup/popup.html', '<script src="popup.js"></script>');
     writeFile('src/manifest.base.json', '{"name":"eazy-notes"}');
@@ -190,9 +195,11 @@ describe('build', () => {
     });
     expect(readFileSync(join(outDir(), 'sw.js'), 'utf8')).toContain('sw');
     expect(readFileSync(join(outDir(), 'popup.html'), 'utf8')).toContain('popup.js');
+    expect(existsSync(join(outDir(), 'icons', 'icon-128.png'))).toBe(true);
   });
 
   it('fails when a bundle exceeds its budget', async () => {
+    writeIcons();
     const oversized = 'x'.repeat(151 * KB);
     writeFile('src/sw/index.ts', `console.log(${JSON.stringify(oversized)});`);
     await expect(

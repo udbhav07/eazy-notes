@@ -1,4 +1,6 @@
 import type { ErrorCode } from './errors.ts';
+import type { ErrorLogEntry, GoogleState } from './storage.ts';
+import type { QueueOpStatus } from './types.ts';
 
 /** Requests from extension pages to the service worker (Architecture §7.2). */
 export type Message =
@@ -29,7 +31,17 @@ export type OffscreenRequest =
 
 export type OffscreenReply = { ok: true; text: string } | { ok: false; code: ErrorCode };
 
-export type DebugInfo = { version: string };
+/** Pasted into GitHub issues, so it carries no content, titles, URLs or tokens (§14). */
+export type DebugInfo = {
+  version: string;
+  chromeVersion: string;
+  os: string;
+  googleStatus: GoogleState['status'];
+  pausedReason?: 'driveFull';
+  queue: Record<QueueOpStatus, number>;
+  errorLog: ErrorLogEntry[];
+  schemaVersion: number;
+};
 
 /** What each message's successful reply carries. */
 export type ReplyData = {
