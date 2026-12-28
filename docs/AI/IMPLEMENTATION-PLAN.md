@@ -347,9 +347,9 @@ Goal: one-key saves in Google Docs and canvas apps, Ctrl+C (⌘C on Mac) plus th
 - Role: platform
 - Depends on: T-3.4, T-2.2 (R-20, R-21 results)
 - Parallel-safe with: M4, M5 tasks
-- Files owned: `src/offscreen/offscreen.html`, `src/offscreen/main.ts`, `src/offscreen/clipboard.ts`, `src/sw/offscreenHost.ts`, `test/unit/offscreen/*.test.ts`
+- Files owned: `src/offscreen/offscreen.html`, `src/offscreen/main.ts`, `src/offscreen/clipboard.ts`, `src/sw/offscreenHost.ts`, `src/shared/messages.ts` (type-only: `OffscreenRequest`/`OffscreenReply`), `test/unit/offscreen/*.test.ts`
 - Steps:
-  1. `ensureOffscreen()` (single document, created with reasons `[CLIPBOARD, BLOBS]`, guarded by a module-level promise plus `runtime.getContexts`). Request/response over runtime messages with `target:'offscreen'`. The offscreen side accepts messages only from the SW.
+  1. `ensureOffscreen() (single document, created with reasons `[CLIPBOARD, BLOBS]`, guarded by a module-level promise plus `runtime.getContexts`). Request/response over runtime messages with `target:'offscreen'`. The offscreen side accepts messages only from the SW.
   2. `clipboardRead` via a hidden textarea; `clipboardWrite` via a `copy` event handler fired by `execCommand('copy')`, so any string, including `""`, can be written (Architecture §6.3 "Copy fallback"; R-20, R-21 results). Previous text is held for one request only.
   3. Close after 60 s idle.
   4. Unit tests for the router, sender check and idle close.
@@ -378,7 +378,7 @@ Goal: one-key saves in Google Docs and canvas apps, Ctrl+C (⌘C on Mac) plus th
 - Role: full-stack
 - Depends on: T-6.2, T-4.5, T-2.2 (R-3 result)
 - Parallel-safe with: M5 tasks
-- Files owned: `src/popup/views/grant.ts`, `src/popup/components/fallbackSwitch.ts`, `src/sw/fallback.ts` (port + `onAdded`), `test/integration/grant.test.ts`, `test/e2e/grant.spec.ts`
+- Files owned: `src/popup/views/grant.ts`, `src/popup/components/fallbackSwitch.ts`, `src/sw/fallback.ts` (port + `onAdded`), `src/sw/save.ts` (exports a store-and-announce function that `fallback.ts` calls to finish a pending save), `test/integration/grant.test.ts`, `test/e2e/grant.spec.ts`
 - Steps:
   1. Grant view: short explanation, **Allow** (posts `requesting` on the `grant` port, then `permissions.request` in the same click), **Not now**. Allow or Not now closes the popup; the Not now and expiry toasts go to `pendingSave.tabId`.
   2. SW: on `onAdded`, if `pendingSave` is < 60 s old and its tab is still active, finish the save. Handle port closed before/after `requesting` and expiry as in §8.3.
@@ -415,10 +415,10 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
 - Parallel-safe with: T-7.1, T-7.3
 - Files owned: `src/sw/sync/classify.ts`, `test/unit/sw/sync/classify.test.ts`
 - Steps:
-  1. Pure function: error + op counters + now → success / transient / per-note permanent / global pause / recreate.
+  1. Pure function, called only on errors: error + op counters + now + `step` (`docInsert` | `imageShare` | `other`) + `rebuilds` → transient / per-note permanent / global pause / recreate / revision conflict (no success case; §10.3).
   2. Attempt (8), 24 h and kill (5) limits. Offline doesn't count, timeouts do.
   3. Backoff schedule and 429 handling.
-  4. Docs `batchUpdate` 400 replies per §10.2: `FAILED_PRECONDITION` on an insert → per-note permanent "request too large"; "does not match the latest revision" → revision conflict.
+  4. Docs `batchUpdate` replies per §10.2, keyed on `apiStatus` (Docs errors have no `reason`): `FAILED_PRECONDITION` on an insert → per-note permanent "request too large" (`google-doc-too-big`); "does not match the latest revision" → revision conflict.
   5. Table test with one row per line of §10.2/§10.3.
 - Done when: required commands pass, and every row of §10.2/§10.3 has a test row.
 - Commit point: one commit.
@@ -429,11 +429,11 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
 - Role: backend (pure)
 - Depends on: T-3.3
 - Parallel-safe with: T-7.1, T-7.2
-- Files owned: `src/sw/google/buildAppend.ts`, `src/sw/google/buildRemove.ts`, and their tests
+- Files owned: `src/sw/google/buildAppend.ts`, `src/sw/google/buildRemove.ts`, `test/unit/sw/google/docModel.ts` (a small fake Doc that applies the built requests), and their tests
 - Steps:
   1. `buildAppend(state, content, rangeName)`: insert text or inline image as its own paragraph with a blank line after it, reset styles so the user's last paragraph style is untouched, and add a named range covering exactly the note. Return the 80% size flag.
   2. `buildRemove(range, body)`: delete the note and its separator, keeping the final newline, with `deleteNamedRange` in the same batch.
-  3. Table tests from §15.1 (three appends from each start state, emoji, control characters).
+  3. Table tests from §15.1 (three appends from each start state, emoji, control characters), run against `docModel.ts`. `DocEndState.contentWidthPt` is required.
 - Done when: required commands pass, and the §15.1 cases all pass.
 - Commit point: one commit.
 
@@ -480,7 +480,7 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
   2. Head = lowest `seq` in ready/waiting/running. Missing note → drop, deleted note → park. Persist `running` before any network call. Count kills on restart. Schedule `chrome.alarms` at `nextAt`. Drive-full recheck every 30 min.
   3. Text append (§6.4): ensure folder/Doc, cached end state with revision check, lost-reply check through the named range, build + `batchUpdate`, up to 3 rebuilds on a revision conflict (§10.2), update note + op + `docCache` in one transaction, 80% notice, notebook changed mid-write → add a move op. Recreate a trashed Doc/folder and add a notice.
   4. Write `errorLog` entries and call the `alerts.ts` stubs on transitions to ⚠/driveFull. Broadcast changes.
-  5. Integration tests from §15.2: ordering, transient holds the head, permanent moves on, limits, killed op, park/drop, global pause, Drive full, lost reply without a duplicate, conflict ×3, offline journey 4 (5 notes reach the Doc in order).
+  5. Integration tests from §15.2: ordering, transient holds the head, permanent moves on, limits, killed op, park/drop, global pause, Drive full, lost reply without a duplicate, conflict ×3, offline journey 4 (5 notes reach the Doc in order). Also run `buildAppend`/`buildRemove` end to end against `googleFake`, passing the Doc's content width as `contentWidthPt`.
 - Done when: required commands pass, and every §15.2 runner case passes.
 - Commit point: two commits: (1) runner core and scheduling, (2) text append op.
 

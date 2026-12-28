@@ -174,7 +174,7 @@ eazy-notes/
 │       ├── db.ts                schema, migrations, typed read helpers (any context)
 │       ├── db.write.ts          write helpers (imported by sw/ only; lint-enforced)
 │       ├── storage.ts           typed chrome.storage keys and accessors
-│       ├── messages.ts          the message union + request() helper
+│       ├── messages.ts          the message union + request() helper + OffscreenRequest/OffscreenReply (shared by sw/offscreenHost.ts and offscreen/main.ts, since the layers can't import each other)
 │       ├── types.ts             Notebook, Note, QueueOp, AppError …
 │       ├── errors.ts            error codes + AppError
 │       ├── copy.ts              PURE: every user-facing string
@@ -268,7 +268,7 @@ flowchart TB
 | IndexedDB `eazy-notes` | Until uninstall | SW only | Notebooks, notes, images, sync queue, cleanup list |
 | `chrome.storage.local` | Until uninstall | SW (popup: `listFilter` only) | Settings, Google state, Doc cache, alerts, notices, error log |
 | `chrome.storage.session` | Until browser restart | SW, popup (`popupIntent` clear only) | Short-lived hand-offs between hotkey and popup |
-| Offscreen document memory | One request | Offscreen | Previous clipboard text during fallback A only |
+| Service worker local variable | One fallback-A save | SW | Previous clipboard text during fallback A only; never stored or logged |
 
 ### 5.2 IndexedDB `eazy-notes` (schema version 1)
 
@@ -539,7 +539,7 @@ sequenceDiagram
 
 - `ensureOffscreen()` keeps one document, created with reasons `[CLIPBOARD, BLOBS]`, guarded by a module-level promise plus `runtime.getContexts` so two callers can't create it twice. It closes itself after 60 s without messages.
 - All clipboard I/O uses `execCommand('paste'/'copy')` on a hidden textarea, because an offscreen document never has focus, so `navigator.clipboard` fails there. Writes go through a `copy` event handler (`setData('text/plain', s)` + `preventDefault()`) fired by `execCommand('copy')`, so any string, including `""`, can be written and the sentinel never stays on the clipboard.
-- **Mode A** (reachable pages: Docs, canvas apps): `prev = clipboardRead()` (`""` if the clipboard held an image or nothing; kept in offscreen memory only, never stored or logged) → `clipboardWrite(sentinel)` (a random string) → `capture.copy()` in the focused frame, so the page's own copy handler fills the clipboard → `text = clipboardRead()` → `clipboardWrite(prev)` **always**, also when `text == sentinel`. `text == sentinel` means the page didn't copy → toast "Press <copy key> first, or right-click → Save to eazy-notes".
+- **Mode A** (reachable pages: Docs, canvas apps): `prev = clipboardRead()` (`""` if the clipboard held an image or nothing; held in a SW local variable for this one save, never stored or logged; the offscreen document only reads and writes and keeps nothing) → `clipboardWrite(sentinel)` (a random string) → `capture.copy()` in the focused frame, so the page's own copy handler fills the clipboard → `text = clipboardRead()` → `clipboardWrite(prev)` **always**, also when `text == sentinel`. `text == sentinel` means the page didn't copy → toast "Press <copy key> first, or right-click → Save to eazy-notes".
 - **Mode B** (PDF viewer, cross-site frame): `text = clipboardRead()`. Empty, or `hash(text) == lastFallbackHash` → the same "Press <copy key> first…" toast.
 - Both modes: trimmed text empty → "Nothing selected"; else save as plain text, set `lastFallbackHash = hash(text)`, toast `Added to X notes: "<first words>…"`. `<copy key>` is the platform's copy key (Ctrl+C, or ⌘C on Mac).
 
@@ -569,7 +569,7 @@ sequenceDiagram
         G->>D: fetch … (25 s timeout, rate-limited)
         D-->>G: response
         G-->>R: ok | typed GoogleError
-        R->>R: classify → success / transient / per-note permanent / global pause / recreate
+        R->>R: classify(error, op, now, step, rebuilds) → transient / per-note permanent / global pause / recreate / revision conflict (errors only; success is the runner's own path)
         R->>DB: update op + note (sync, docId, rangeName, contentHash) in one tx
         R-)T: BroadcastChannel {changed:[noteId]}
     end
@@ -689,14 +689,14 @@ type AppErrorShape = { code: ErrorCode; message: string; retryable: boolean };
 | Sync | `retryNote`, `retryNow` | `retryNote` re-adds the op with a new `seq` (end of the Doc, M-42). `retryNow` clears pause/backoff and kicks. |
 | Google | `connectGoogle`, `disconnectGoogle` | Interactive auth must start from a user click → sent from popup/welcome only. |
 | Export / support | `export`, `getDebugInfo` | `getDebugInfo` returns a structured `DebugInfo` object (`version` plus the §14 Debug info fields), never note content, titles, URLs or tokens. The popup turns it into text (pretty-printed JSON) for "Copy debug info", so new fields need no popup change. |
-| SW → offscreen | `clipboardRead`, `clipboardWrite`, `buildExport`, `revoke` | Offscreen accepts messages only from the SW (`sender.url` is the SW script). |
+| SW → offscreen | `clipboardRead`, `clipboardWrite`, `buildExport`, `revoke` | Offscreen accepts messages only from the SW (`sender.url` is the SW script). The request and reply types (`OffscreenRequest`/`OffscreenReply`) live in `shared/messages.ts`: `sw/` and `offscreen/` may not import each other (§4.3). |
 | SW → page | `probe()`, `capture()`, `capture.copy()`, `ui.toast(text, secondLine?)`, `ui.overlay()` | Injected functions; args are plain data. |
 | SW → pages (broadcast) | `{changed: string[] \| 'all'}`, `{show: 'switcher'}` | |
 | Port `grant` | popup → SW: `requesting`, `denied` | See §8.3. |
 
 ### 7.4 Google endpoints used
 
-All through `google/client.ts`: `Authorization: Bearer`, `AbortSignal.timeout(25_000)`, token buckets (~1 write/s, ~5 reads/s; NFR-11), `Retry-After` honoured on 429, errors parsed from `error.errors[0].reason` / `error.status`.
+All through `google/client.ts`: `Authorization: Bearer`, `AbortSignal.timeout(25_000)`, token buckets (~1 write/s, ~5 reads/s; NFR-11), `Retry-After` honoured on 429, errors parsed into `GoogleError`: `reason` from `error.errors[0].reason` (Drive replies) and `apiStatus` from the top-level `error.status` (e.g. `FAILED_PRECONDITION`). Docs replies have no `errors[]`, so only `apiStatus` is set for them (R-22, R-23).
 
 | Purpose | Endpoint |
 |---|---|
@@ -857,7 +857,7 @@ class AppError extends Error {
 }
 ```
 
-User-facing text for each code lives in `shared/copy.ts` (one table, unit-tested). Services throw `AppError`; adapters throw typed `GoogleError {status, reason, retryAfter?}` / `NetworkError {kind: 'offline' | 'timeout' | 'connection'}`; the Entry layer converts anything to `Reply` and unknown exceptions to `internal`.
+User-facing text for each code lives in `shared/copy.ts` (one table, unit-tested). Services throw `AppError`; adapters throw typed `GoogleError {status, reason?, apiStatus?, retryAfter?}` / `NetworkError {kind: 'offline' | 'timeout' | 'connection'}`; the Entry layer converts anything to `Reply` and unknown exceptions to `internal`.
 
 ### 10.2 Categories
 
@@ -890,7 +890,9 @@ User-facing text for each code lives in `shared/copy.ts` (one table, unit-tested
 | Revision conflict | Refetch + rebuild up to 3× within one attempt |
 | Manual | Retry (note) → new `seq` at the end, note shows ⏳ at once; Retry now (header) → clear `pausedReason`/`nextAt` and kick |
 
-The classifier is one pure function (`sync/classify.ts`) with a table test covering every row above.
+The classifier is one pure function (`sync/classify.ts`) with a table test covering every row above. It is called only on errors, so its verdict has no success case: `transient` (with `nextAt` and whether the attempt counts), `permanent` (with a `SyncReason`), `pause` (with the reason and, for Drive full, the recheck time), `recreate` or `revisionConflict`. Its input is the error, the op counters, `now`, a `step` (`docInsert` \| `imageShare` \| `other`) and the `rebuilds` already done in this attempt. The step tells apart a Docs insert's `FAILED_PRECONDITION` (request too large, `google-doc-too-big`) from a 403 on image sharing (org blocks link sharing); `rebuilds` caps revision rebuilds at 3.
+
+Docs replies carry no `errors[0].reason`, so the classifier keys them on `apiStatus`: 400 `FAILED_PRECONDITION` on an insert → per-note permanent too large; 403 `PERMISSION_DENIED` with no reason → recreate. Exception: a message about insufficient authentication scopes → global pause, reconnect. `classify.ts` keeps structural copies of `GoogleError`/`NetworkError` (matched on `name`) because the pure-module rule (§4.3) bans importing `sw/google/client.ts`; its tests use the real classes, so drift fails them.
 
 ### 10.4 Rules
 
@@ -1003,11 +1005,13 @@ Pure functions, table-driven, exhaustive at boundaries:
 - `classify`: every error row in §10.2/§10.3, including attempt / kill / 24 h limits and offline-not-counted.
 - `buildAppend`: the resulting paragraph list after 3 appends from each start state (`"\n"`, `"X\n"`, `"X\n\n"`, heading, bullet, emoji/surrogate pairs, stripped control characters), user's last paragraph style untouched, named range covers exactly the note.
 - `buildRemove`: separator removed, final newline kept.
+- `buildAppend`/`buildRemove` tests run against `test/unit/sw/google/docModel.ts`, a small fake Doc that applies the built requests. `DocEndState.contentWidthPt` is required (it caps image width), so callers pass the Doc's content width.
 - `sanitize`, `crop`, `names` (1/60/61 chars, spaces, case, Unicode), `copy` (no "notes notes", ⌘ on Mac, actual shortcut text), Drive query escaping, restricted URL list, ULID ordering, Markdown export builder, save-path `decide()`.
 
 ### 15.2 Integration (Vitest + fake-indexeddb + `googleFake`)
 
 - Runner ordering: transient holds the head; permanent moves on; limit demotes a stuck head; killed op counted; delete + undo restores `seq`; ops for deleted/missing notes parked/dropped; global pause stops everything; Drive full recheck.
+- `buildAppend`/`buildRemove` run end to end against `googleFake` (not only `docModel`), to catch any gap between the two models.
 - Lost reply → named range found → no duplicate. Revision conflict ×3 → transient.
 - Move: synced / unsynced / in-flight append / source edited.
 - Notebook delete: notes to Inbox, Doc links cleared, renames dropped, Inbox becomes active.

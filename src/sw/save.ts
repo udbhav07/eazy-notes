@@ -2,7 +2,14 @@ import type { CaptureResult } from '../page/capture.ts';
 import { probe, type ProbeFacts } from '../page/probe.ts';
 import { toast } from '../page/ui.ts';
 import { DB_CHANNEL, INBOX_ID } from '../shared/constants.ts';
-import { addedTo, errorMessage, syncFailedAlert, text, type Platform } from '../shared/copy.ts';
+import {
+  addedTo,
+  addedToWithPreview,
+  errorMessage,
+  syncFailedAlert,
+  text,
+  type Platform,
+} from '../shared/copy.ts';
 import { getNotebook } from '../shared/db.ts';
 import { saveNote } from '../shared/db.write.ts';
 import { AppError } from '../shared/errors.ts';
@@ -11,11 +18,12 @@ import { local, type PendingAlerts } from '../shared/storage.ts';
 import type { Note, Notebook } from '../shared/types.ts';
 import { ulid } from '../shared/ulid.ts';
 import { flashBadge } from './badge.ts';
+import { readFallback, rememberFallback, warmUpOffscreen, type FallbackRead } from './fallback.ts';
 import { restricted } from './restricted.ts';
 import { kick } from './sync/runner.ts';
 
 const TOP_FRAME = 0;
-const CAPTURE_FILE = 'page/capture.js';
+export const CAPTURE_FILE = 'page/capture.js';
 // A focused element with one of these tags hands focus to a frame the probe may not reach.
 const FRAME_TAGS: readonly string[] = ['IFRAME', 'EMBED', 'OBJECT'];
 
@@ -75,35 +83,51 @@ export function saveFromMenu(
  */
 async function runSave(
   tab: chrome.tabs.Tab,
-  read: (tabId: number) => Promise<CaptureResult>,
+  read: (tabId: number) => Promise<FallbackRead | CaptureResult | undefined>,
 ): Promise<void> {
   const tabId = tab.id;
   // No tab means no page and no tab badge to report on.
   if (tabId === undefined) return;
   let saved: { note: Note; notebook: Notebook };
+  let copied = false;
   try {
-    saved = await store(tab, await read(tabId));
+    const captured = await read(tabId);
+    // undefined: the fallback is waiting for the clipboard permission and has told the user.
+    if (!captured) return;
+    saved = await store(tab, captured);
+    if ('fromClipboard' in captured) {
+      copied = true;
+      // The note is committed; losing the repeat guard must not turn it into an error.
+      await rememberFallback(captured.plain).catch((error: unknown) => {
+        console.error('[sw] lastFallbackHash not saved', error);
+      });
+    }
   } catch (error) {
     await reportFailure(tabId, error);
     if (error instanceof AppError) return;
     throw error;
   }
-  await announceSaved(tabId, saved.notebook, saved.note.id);
+  await announceSaved(tabId, saved.notebook, saved.note.id, copied ? saved.note.plain : undefined);
 }
 
-async function readSelection(tab: chrome.tabs.Tab, tabId: number): Promise<CaptureResult> {
+async function readSelection(
+  tab: chrome.tabs.Tab,
+  tabId: number,
+): Promise<FallbackRead | CaptureResult | undefined> {
   const fileAccess = await chrome.extension.isAllowedFileSchemeAccess();
   if (tab.url && restricted(tab.url, fileAccess)) throw new AppError('restricted-page');
+  warmUpOffscreen(tab.url);
   let frames: FrameFacts[];
   try {
     frames = await probeFrames(tabId);
   } catch {
     // Injection failed: on a known page that means fallback B, on an unknown URL just "!" (§6.1 step 2).
-    throw tab.url ? fallbackNotReady() : new AppError('restricted-page');
+    if (!tab.url) throw new AppError('restricted-page');
+    return readFallback(tabId, 'B', TOP_FRAME);
   }
   const decision = decide(frames);
   if (decision.kind === 'nothing-selected') throw new AppError('nothing-selected');
-  if (decision.kind === 'fallback') throw fallbackNotReady();
+  if (decision.kind === 'fallback') return readFallback(tabId, decision.mode, decision.frameId);
   return captureFrame(tabId, decision.frameId);
 }
 
@@ -123,11 +147,6 @@ async function readMenuSelection(
     // Capture can't run in this frame (PDF viewer, cross-site frame, file: page): use selectionText.
   }
   return { plain: info.selectionText ?? '' };
-}
-
-// shortcut: M3 has no copy fallback, so A and B point to right-click; T-6.2 replaces this.
-function fallbackNotReady(): AppError {
-  return new AppError('clipboard-denied');
 }
 
 async function probeFrames(tabId: number, frameIds?: number[]): Promise<FrameFacts[]> {
@@ -189,9 +208,14 @@ export async function announceSaved(
   tabId: number,
   notebook: Notebook,
   noteId: string,
+  copiedText?: string,
 ): Promise<void> {
   const alerts = await local.pendingAlerts.get();
-  if (await showToast(tabId, addedTo(notebook.name), alertLine(alerts))) {
+  const line =
+    copiedText === undefined
+      ? addedTo(notebook.name)
+      : addedToWithPreview(notebook.name, copiedText);
+  if (await showToast(tabId, line, alertLine(alerts))) {
     if (alerts) await local.pendingAlerts.remove();
   } else {
     await flashBadge('✓', tabId);
@@ -220,7 +244,11 @@ export async function reportFailure(tabId: number, error: unknown): Promise<void
 }
 
 /** Shows the toast in the top frame; false when the page can't take it (M-23). */
-async function showToast(tabId: number, line: string, secondLine?: string): Promise<boolean> {
+export async function showToast(
+  tabId: number,
+  line: string,
+  secondLine?: string,
+): Promise<boolean> {
   try {
     await chrome.scripting.executeScript({
       target: { tabId, frameIds: [TOP_FRAME] },

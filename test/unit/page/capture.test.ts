@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
-import { capture } from '../../../src/page/capture.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { capture, copy } from '../../../src/page/capture.ts';
 
 function mount(html: string): HTMLElement {
   const parsed = new DOMParser().parseFromString(`<div id="root">${html}</div>`, 'text/html');
@@ -84,5 +84,15 @@ describe('capture', () => {
 
   it('installs itself for executeScript in the isolated world', () => {
     expect(globalThis.eazyNotesCapture).toBe(capture);
+  });
+});
+
+describe('copy', () => {
+  it('runs the page copy command and is installed for the service worker', () => {
+    const execCommand = vi.fn(() => true);
+    document.execCommand = execCommand;
+    copy();
+    expect(execCommand).toHaveBeenCalledWith('copy');
+    expect(globalThis.eazyNotesCopy).toBe(copy);
   });
 });

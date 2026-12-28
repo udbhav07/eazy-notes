@@ -12,6 +12,7 @@ export type CaptureResult = {
 declare global {
   // Installed in the extension's isolated world by page/capture.js; the page itself can't see it.
   var eazyNotesCapture: (() => CaptureResult) | undefined;
+  var eazyNotesCopy: (() => void) | undefined;
 }
 
 const gfm = untypedGfm as TurndownService.Plugin;
@@ -67,3 +68,10 @@ export function capture(): CaptureResult {
 }
 
 globalThis.eazyNotesCapture = capture;
+
+/** Runs the page's own copy command so a canvas app fills the clipboard (fallback A, §6.3). */
+export function copy(): void {
+  document.execCommand('copy');
+}
+
+globalThis.eazyNotesCopy = copy;

@@ -350,18 +350,6 @@ describe('saveSelection', () => {
     expect(badges).toEqual([{ text: '!', tabId: TAB_ID }]);
   });
 
-  it.each([
-    ['PDF viewer', [frame(0, { hasFocus: true, isPdf: true })]],
-    ['canvas app', [frame(0, { hasFocus: true, activeTag: 'CANVAS', isCanvasLike: true })]],
-  ])('points to right-click and saves nothing on a fallback page (%s)', async (_name, frames) => {
-    probeFrames = frames;
-    await saveSelection(TAB);
-    expect(await listNotes()).toEqual([]);
-    expect(toasts).toEqual([
-      ["Can't read the selection here. Use right-click → Save to eazy-notes"],
-    ]);
-  });
-
   it('reports a capture that fails between probe and capture', async () => {
     captureFails = true;
     await saveSelection(TAB);
