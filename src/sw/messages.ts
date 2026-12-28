@@ -9,6 +9,7 @@ import {
   type ReplyData,
 } from '../shared/messages.ts';
 import { getDebugInfo } from './alerts.ts';
+import { toastNowSaving } from './commands.ts';
 import { connectGoogle, disconnectGoogle } from './google/auth.ts';
 import {
   createNotebook,
@@ -27,10 +28,24 @@ type Handlers = {
   readonly [K in MessageType]: (message: Extract<Message, { type: K }>) => Promise<ReplyData[K]>;
 };
 
+/** "Now saving to X" in the tab that had focus (M-18); a toast failure never fails the pick. */
+function announceActive(notebookId: string): void {
+  toastNowSaving(notebookId).catch((error: unknown) => {
+    console.error('[sw] now-saving toast failed', error);
+  });
+}
+
 /** One service call per message type (Architecture §7.3). */
 const handlers: Handlers = {
-  setActive: (m) => setActive(m.notebookId),
-  createNotebook: (m) => createNotebook(m.name, m.makeActive ?? false),
+  setActive: async (m) => {
+    await setActive(m.notebookId);
+    announceActive(m.notebookId);
+  },
+  createNotebook: async (m) => {
+    const created = await createNotebook(m.name, m.makeActive ?? false);
+    if (m.makeActive) announceActive(created.notebookId);
+    return created;
+  },
   renameNotebook: (m) => renameNotebook(m.notebookId, m.name),
   deleteNotebook: (m) => deleteNotebook(m.notebookId),
   moveNote: (m) =>

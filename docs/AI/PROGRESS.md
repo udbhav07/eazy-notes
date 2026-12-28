@@ -35,7 +35,7 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 - [x] T-4.2 — Notebook and note services (commit: 650b7b6)
 - [~] T-4.3 — Notebook picker and quick switcher
 - [ ] T-4.4 — Move and delete in the note list
-- [~] T-4.5 — Settings and confirm views
+- [x] T-4.5 — Settings and confirm views (commit: da6e9b9)
 
 ### M5 — Screenshots
 - [ ] T-5.1 — Screenshot capture slice
@@ -127,6 +127,7 @@ Required by IMPLEMENTATION-PLAN M2 (Architecture §18). A fallback listed in §1
 | 2026-12-28 | T-4.3 also edits `src/sw/messages.ts` (the setActive handler, and createNotebook when `makeActive`) and `test/unit/sw/messages.test.ts`, so that after a pick or create from the popup the SW toasts "Now saving to X" via `toastNowSaving` in `sw/commands.ts` (or flashes "!"). | §6.3 says the SW toasts after `setActive`; the only hook is the message handler, which no running task owns. Raised by fe-4-1 on T-4.3. | IMPLEMENTATION-PLAN T-4.3 Files owned | IMPLEMENTATION-PLAN T-4.3 Files owned, step 3 (2026-12-28) |
 | 2026-12-28 | T-4.5 also edits `src/shared/copy.ts` (a delete-notebook confirm text built from PRD M-21, and a "Copied" status for Copy debug info) and `src/popup/popup.html` (CSS for the settings and confirm classes). | T-4.5 needs user-facing strings (CLAUDE.md: they live in copy.ts) and styles; T-4.1, which owned both, is committed, and T-4.3 doesn't own them. | IMPLEMENTATION-PLAN T-4.5 Files owned | IMPLEMENTATION-PLAN T-4.5 Files owned (2026-12-28) |
 | 2026-12-28 | T-4.5 adds `test/unit/popup/settings.test.ts` (shortcut row text, notebook order, confirm view), and `renderSettings` returns a ViewHandle with `dispose()` that `main.ts` (T-4.3) calls on a view swap. | docs/internal coding-guidelines T0 requires unit tests for new behaviour, which the plan's e2e-only step misses; the channel would leak when `{show:'switcher'}` replaces Settings. Raised by the T-4.5 reviewer. | IMPLEMENTATION-PLAN T-4.5 Files owned and steps; T-4.3 step 1 | IMPLEMENTATION-PLAN T-4.5 (Files owned, steps 1 and 5), T-4.3 step 1 (2026-12-28) |
+| 2026-12-28 | T-4.3 also edits `src/popup/views/list.ts` and `test/unit/popup/list.test.ts` (passes an `onNotebook` handler to the header for the dropdown) and `src/popup/popup.html` (a visually hidden `<h1>` so the axe scan passes with no rules disabled). | The header dropdown needs a callback from the list view; axe's `page-has-heading-one` failed on the popup. T-4.1, which owned these files, is committed, and no running task owns them. | IMPLEMENTATION-PLAN T-4.3 Files owned and Parallel-safe, T-4.5 Parallel-safe (2026-12-28) |
 
 ## Deviations from docs
 Anything built differently from PRD.md or ARCHITECTURE.md, and why. Each one needs the user's approval. Pre-approved §18 fallbacks go under Spike results, not here; a fallback that changes what a doc says also gets a Decisions row.

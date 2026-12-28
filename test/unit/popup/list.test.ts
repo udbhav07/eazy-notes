@@ -145,7 +145,8 @@ describe('header', () => {
   it('joins the notebook with the counts and makes the failed count a button', () => {
     const onFailed = vi.fn();
     const onSettings = vi.fn();
-    const { element, update } = header({ onSettings, onFailed });
+    const onNotebook = vi.fn();
+    const { element, update } = header({ onSettings, onFailed, onNotebook });
     update({ notebookName: 'React', waiting: 3, failed: 1 });
     expect(element.querySelector('.status-line')?.textContent).toBe(
       "React · 3 waiting · 1 didn't sync",
@@ -154,13 +155,35 @@ describe('header', () => {
     expect(onFailed).toHaveBeenCalledOnce();
     element.querySelector<HTMLButtonElement>('[aria-label="Settings"]')?.click();
     expect(onSettings).toHaveBeenCalledOnce();
+    element.querySelector<HTMLButtonElement>('.notebook-button')?.click();
+    expect(onNotebook).toHaveBeenCalledOnce();
+  });
+
+  it('keeps keyboard focus on the notebook button across updates', () => {
+    const { element, update } = header({
+      onSettings: vi.fn(),
+      onFailed: vi.fn(),
+      onNotebook: vi.fn(),
+    });
+    document.body.append(element);
+    update({ notebookName: 'Inbox', waiting: 0, failed: 0 });
+    const button = element.querySelector<HTMLButtonElement>('.notebook-button');
+    button?.focus();
+    update({ notebookName: 'React', waiting: 2, failed: 1 });
+    expect(document.activeElement).toBe(button);
+    expect(button?.textContent).toBe('React');
+    element.remove();
   });
 
   it('shows only the notebook when nothing is waiting or failed', () => {
-    const { element, update } = header({ onSettings: vi.fn(), onFailed: vi.fn() });
+    const { element, update } = header({
+      onSettings: vi.fn(),
+      onFailed: vi.fn(),
+      onNotebook: vi.fn(),
+    });
     update({ notebookName: 'Inbox', waiting: 0, failed: 0 });
     expect(element.querySelector('.status-line')?.textContent).toBe('Inbox');
-    expect(element.querySelector('.link-button')).toBeNull();
+    expect(element.querySelector<HTMLElement>('.link-button')?.hidden).toBe(true);
   });
 });
 

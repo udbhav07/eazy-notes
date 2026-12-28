@@ -97,7 +97,10 @@ const isListFilter = (value: string): value is ListFilter =>
   value === 'active' || value === 'all' || value === 'failed';
 
 /** The note list (M-24..M-31): reads IndexedDB directly; its only write is `listFilter`. */
-export function renderList(root: HTMLElement, handlers: { onSettings: () => void }): ViewHandle {
+export function renderList(
+  root: HTMLElement,
+  handlers: { onSettings: () => void; onNotebook: () => void },
+): ViewHandle {
   let loaded = false;
   let disposed = false;
   let notes: Note[] = [];
@@ -115,6 +118,7 @@ export function renderList(root: HTMLElement, handlers: { onSettings: () => void
 
   const head = header({
     onSettings: handlers.onSettings,
+    onNotebook: handlers.onNotebook,
     onFailed: () => selectFilter('failed'),
   });
   const search = document.createElement('input');

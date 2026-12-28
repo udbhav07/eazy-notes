@@ -1,7 +1,11 @@
-import { didntSync, headerLine, text, waiting } from '../../shared/copy.ts';
+import { didntSync, text, waiting } from '../../shared/copy.ts';
 
 export type HeaderState = { notebookName: string; waiting: number; failed: number };
-export type HeaderHandlers = { onSettings: () => void; onFailed: () => void };
+export type HeaderHandlers = {
+  onSettings: () => void;
+  onFailed: () => void;
+  onNotebook: () => void;
+};
 
 /** Active notebook and waiting/failed counts on one line, plus the Settings button (M-29). */
 export function header(handlers: HeaderHandlers): {
@@ -19,18 +23,28 @@ export function header(handlers: HeaderHandlers): {
   settings.addEventListener('click', handlers.onSettings);
   element.append(line, settings);
 
+  // Built once, so keyboard focus survives every update.
+  const notebook = document.createElement('button');
+  notebook.type = 'button';
+  notebook.className = 'notebook-button';
+  notebook.setAttribute('aria-haspopup', 'listbox');
+  notebook.addEventListener('click', handlers.onNotebook);
+  const waitingText = document.createTextNode('');
+  const failedSeparator = document.createTextNode('');
+  const failed = document.createElement('button');
+  failed.type = 'button';
+  failed.className = 'link-button';
+  failed.hidden = true;
+  failed.addEventListener('click', handlers.onFailed);
+  // The ▾ is drawn by CSS, so the line's text stays "Inbox · 3 waiting".
+  line.append(notebook, waitingText, failedSeparator, failed);
+
   const update = (state: HeaderState): void => {
-    const segments = [state.notebookName];
-    if (state.waiting > 0) segments.push(waiting(state.waiting));
-    line.replaceChildren(headerLine(segments));
-    if (state.failed > 0) {
-      const link = document.createElement('button');
-      link.type = 'button';
-      link.className = 'link-button';
-      link.textContent = didntSync(state.failed);
-      link.addEventListener('click', handlers.onFailed);
-      line.append(' · ', link);
-    }
+    notebook.textContent = state.notebookName;
+    waitingText.data = state.waiting > 0 ? ` · ${waiting(state.waiting)}` : '';
+    failedSeparator.data = state.failed > 0 ? ' · ' : '';
+    failed.textContent = state.failed > 0 ? didntSync(state.failed) : '';
+    failed.hidden = state.failed === 0;
   };
   return { element, update };
 }

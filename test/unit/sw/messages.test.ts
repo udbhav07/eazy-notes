@@ -18,6 +18,7 @@ const services = vi.hoisted(() => ({
   disconnectGoogle: vi.fn(),
   exportNotes: vi.fn(),
   getDebugInfo: vi.fn(),
+  toastNowSaving: vi.fn(),
 }));
 
 vi.mock('../../../src/sw/notebooks.ts', () => ({
@@ -40,6 +41,7 @@ vi.mock('../../../src/sw/google/auth.ts', () => ({
   disconnectGoogle: services.disconnectGoogle,
 }));
 vi.mock('../../../src/sw/offscreenHost.ts', () => ({ exportNotes: services.exportNotes }));
+vi.mock('../../../src/sw/commands.ts', () => ({ toastNowSaving: services.toastNowSaving }));
 vi.mock('../../../src/sw/alerts.ts', () => ({ getDebugInfo: services.getDebugInfo }));
 
 const { handleMessage, isFromExtensionPage, onRuntimeMessage } =
@@ -64,6 +66,7 @@ beforeEach(() => {
     service.mockReset();
     service.mockResolvedValue(undefined);
   }
+  services.createNotebook.mockResolvedValue({ notebookId: 'nb9' });
 });
 
 afterEach(() => {
@@ -91,6 +94,34 @@ describe('isFromExtensionPage', () => {
     ['a sender with no ID', { url: `${ORIGIN}popup.html` }],
   ])('rejects %s', (_name, sender) => {
     expect(isFromExtensionPage(sender as chrome.runtime.MessageSender)).toBe(false);
+  });
+});
+
+describe('"Now saving to" toast', () => {
+  it('follows setActive', async () => {
+    await handleMessage({ type: 'setActive', notebookId: 'nb1' }, POPUP);
+    expect(services.toastNowSaving).toHaveBeenCalledExactlyOnceWith('nb1');
+  });
+
+  it('follows createNotebook only when it becomes the active notebook', async () => {
+    await handleMessage({ type: 'createNotebook', name: 'React' }, POPUP);
+    expect(services.toastNowSaving).not.toHaveBeenCalled();
+    await handleMessage({ type: 'createNotebook', name: 'React', makeActive: true }, POPUP);
+    expect(services.toastNowSaving).toHaveBeenCalledExactlyOnceWith('nb9');
+  });
+
+  it('does not toast when the service fails', async () => {
+    services.setActive.mockRejectedValue(new AppError('notebook-not-found'));
+    const reply = await handleMessage({ type: 'setActive', notebookId: 'gone' }, POPUP);
+    expect(reply.ok).toBe(false);
+    expect(services.toastNowSaving).not.toHaveBeenCalled();
+  });
+
+  it('still succeeds when the toast fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    services.toastNowSaving.mockRejectedValue(new Error('tab gone'));
+    const reply = await handleMessage({ type: 'setActive', notebookId: 'nb1' }, POPUP);
+    expect(reply.ok).toBe(true);
   });
 });
 

@@ -42,6 +42,12 @@
           13px/1.4 system-ui,
           sans-serif;
       }
+      main {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+      }
       #view {
         flex: 1 1 auto;
         min-height: 0;
@@ -206,10 +212,75 @@
         color: var(--muted);
         font-size: 11px;
       }
+      .notebook-button {
+        border: 0;
+        padding: 0;
+        font-weight: 600;
+      }
+      .notebook-button::after {
+        content: ' ▾';
+      }
+      .picker {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .picker input {
+        width: 100%;
+      }
+      .picker-list {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        max-height: 320px;
+        overflow-y: auto;
+      }
+      .picker-option {
+        padding: 6px 8px;
+        border-radius: 4px;
+        cursor: pointer;
+        display: flex;
+        gap: 6px;
+      }
+      .picker-option[aria-selected='true'] {
+        outline: 2px solid var(--focus);
+        outline-offset: -2px;
+      }
+      .picker-option[aria-disabled='true'] {
+        color: var(--muted);
+        cursor: default;
+      }
+      .picker-option.active-notebook {
+        font-weight: 600;
+      }
+      .picker-option .tag {
+        margin-left: auto;
+        color: var(--muted);
+      }
+      .picker-error {
+        margin: 0;
+        color: var(--warn);
+      }
+      .picker-error:empty {
+        display: none;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
     </style>
   </head>
   <body>
-    <main id="view"></main>
+    <main>
+      <h1 id="app-title" class="sr-only"></h1>
+      <div id="view"></div>
+    </main>
     <div id="status-slot-host"></div>
     <p id="version" role="status"></p>
     <script src="popup.js"></script>

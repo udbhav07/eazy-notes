@@ -1,14 +1,20 @@
-import { DB_CHANNEL, POPUP_INTENT_GRANT_MS } from '../shared/constants.ts';
-import { versionLabel } from '../shared/copy.ts';
-import { request } from '../shared/messages.ts';
-import { session } from '../shared/storage.ts';
+import {
+  DB_CHANNEL,
+  INBOX_ID,
+  POPUP_INTENT_GRANT_MS,
+  POPUP_INTENT_SWITCHER_MS,
+} from '../shared/constants.ts';
+import { text, versionLabel } from '../shared/copy.ts';
+import { request, type Reply } from '../shared/messages.ts';
+import { local, session } from '../shared/storage.ts';
+import { notebookPicker } from './components/notebookPicker.ts';
 import { statusSlot } from './components/statusSlot.ts';
 import { renderConfirm } from './views/confirm.ts';
 import { renderGrant } from './views/grant.ts';
 import { parseChanged, renderList, type ViewHandle } from './views/list.ts';
 import { renderSettings } from './views/settings.ts';
 
-type ViewName = 'list' | 'settings' | 'grant' | 'confirm';
+type ViewName = 'list' | 'settings' | 'grant' | 'confirm' | 'switcher' | 'dropdown';
 
 const viewHost = document.getElementById('view');
 const footer = document.getElementById('version');
@@ -16,6 +22,8 @@ const slotHost = document.getElementById('status-slot-host');
 if (!viewHost || !footer || !slotHost) throw new Error('popup.html is missing its containers');
 const root: HTMLElement = viewHost;
 slotHost.append(statusSlot());
+const title = document.getElementById('app-title');
+if (title) title.textContent = text.appName;
 
 let current: ViewHandle | undefined;
 
@@ -25,10 +33,16 @@ function show(view: ViewName): void {
   const back = (): void => show('list');
   switch (view) {
     case 'list':
-      current = renderList(root, { onSettings: () => show('settings') });
+      current = renderList(root, {
+        onSettings: () => show('settings'),
+        onNotebook: () => show('dropdown'),
+      });
       break;
     case 'settings':
-      renderSettings(root, back);
+      current = renderSettings(root, () => {
+        back();
+        root.querySelector<HTMLElement>('[aria-label="Settings"]')?.focus();
+      });
       break;
     case 'grant':
       renderGrant(root, back);
@@ -36,7 +50,50 @@ function show(view: ViewName): void {
     case 'confirm':
       renderConfirm(root, back);
       break;
+    case 'switcher':
+    case 'dropdown':
+      showPicker(
+        view,
+        view === 'switcher'
+          ? () => window.close()
+          : () => {
+              back();
+              root.querySelector<HTMLElement>('.notebook-button')?.focus();
+            },
+      );
+      break;
   }
+}
+
+/** The quick switcher closes the popup when done; the header dropdown returns to the list. */
+function showPicker(mode: 'switcher' | 'dropdown', done: () => void): void {
+  const finish = async (change: Promise<{ ok: true } | { ok: false; message: string }>) => {
+    const outcome = await change;
+    if (outcome.ok) done();
+    return outcome.ok ? undefined : outcome.message;
+  };
+  local.activeNotebookId.get().then(
+    (stored) => {
+      const picker = notebookPicker({
+        mode,
+        current: stored ?? INBOX_ID,
+        onPick: (notebookId) => finish(request({ type: 'setActive', notebookId }).then(toOutcome)),
+        onCreate: (name) =>
+          finish(request({ type: 'createNotebook', name, makeActive: true }).then(toOutcome)),
+        onExit: done,
+      });
+      root.replaceChildren(picker.element);
+      picker.focus();
+    },
+    (error: unknown) => {
+      console.error('[popup] reading the active notebook failed', error);
+      show('list');
+    },
+  );
+}
+
+function toOutcome(reply: Reply<unknown>): { ok: true } | { ok: false; message: string } {
+  return reply.ok ? { ok: true } : { ok: false, message: reply.error.message };
 }
 
 /** Reads and clears the hand-off from a hotkey; a stale or missing intent opens the list. */
@@ -45,8 +102,8 @@ async function firstView(): Promise<ViewName> {
   if (!intent) return 'list';
   await session.popupIntent.remove();
   const age = Date.now() - intent.at;
-  // The switcher view arrives with T-4.3; until then its intent opens the list.
-  return intent.view === 'grant' && age <= POPUP_INTENT_GRANT_MS ? 'grant' : 'list';
+  if (intent.view === 'switcher') return age <= POPUP_INTENT_SWITCHER_MS ? 'switcher' : 'list';
+  return age <= POPUP_INTENT_GRANT_MS ? 'grant' : 'list';
 }
 
 async function openHousekeeping(): Promise<void> {
@@ -59,6 +116,20 @@ async function showVersion(output: HTMLElement): Promise<void> {
   const reply = await request({ type: 'getDebugInfo' });
   output.textContent = reply.ok ? versionLabel(reply.data.version) : reply.error.message;
 }
+
+// The SW posts this when the hotkey is pressed while the popup is already open (§6.3).
+chrome.runtime.onMessage.addListener(
+  (message: unknown, _sender, sendResponse: (reply: { ok: true }) => void) => {
+    if (typeof message === 'object' && message !== null && 'show' in message) {
+      if (message.show === 'switcher') {
+        show('switcher');
+        // The SW treats an unanswered message as "no popup" and would draw a second switcher.
+        sendResponse({ ok: true });
+      }
+    }
+    return false;
+  },
+);
 
 const channel = new BroadcastChannel(DB_CHANNEL);
 channel.onmessage = (event: MessageEvent<unknown>) => current?.refresh(parseChanged(event.data));
