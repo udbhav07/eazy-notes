@@ -1,11 +1,11 @@
 # Progress — eazy-notes
 
-Live status log. Read this first. Only the lead edits this file; teammates report to the lead and never write here (see `CLAUDE.md` § Team). The lead updates it after every committed task, blocker and decision, and commits it in batches: at the end of each milestone, or when a blocker or decision needs to be on record. Requirements and design stay in [PRD.md](PRD.md) and [ARCHITECTURE.md](ARCHITECTURE.md); refer to them by ID here.
+Live status log. Read this first. Only the lead edits this file; teammates report to the lead and never write here (see `CLAUDE.md` § Team). The lead updates it after every committed task, blocker and decision, and commits it together with the next task commit. Requirements and design stay in [PRD.md](PRD.md) and [ARCHITECTURE.md](ARCHITECTURE.md); refer to them by ID here.
 
 ## Current status
 - Milestone: 5 — Screenshots (done, waiting for the user's review)
 - Last updated: 2026-12-28
-- Summary: M5 done. Ctrl/⌘+Shift+S dims and locks the page, the user drags a rectangle, and the exact crop is saved with a ~240 px thumbnail in one transaction; Esc or a tiny drag cancels quietly, "Too fast, try again" on Chrome's rate limit, "!" on restricted pages. Thumbnails open full size in a viewer tab. M4 follow-ups also landed: R-2 in-page switcher keep-alive + 4 min self-close (user's decision, 2cc88a6) and a deterministic Undo focus fix (1f722e2). All decisions carried to the docs.
+- Summary: M5 done. Ctrl/⌘+Shift+S dims and locks the page, the user drags a rectangle, and the exact crop is saved with a ~240 px thumbnail in one transaction; Esc or a tiny drag cancels quietly, "Too fast, try again" on Chrome's rate limit, "!" on restricted pages. Thumbnails open full size in a viewer tab. M4 follow-ups also landed: R-2 in-page switcher keep-alive + 4 min self-close (user's decision, b7bf901) and a deterministic Undo focus fix (ee73239). All decisions carried to the docs.
 
 ## Active work
 | Task ID | Owner (agent name) | Started | Notes |
@@ -24,23 +24,23 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 - [x] T-2.3 — Spike: Google APIs from the service worker (spike, no commit; results recorded 2026-12-06)
 
 ### M3 — Contracts and local text save
-- [x] T-3.1 — Shared contracts and message router (commit: 971baeb)
-- [x] T-3.2 — IndexedDB schema and data helpers (commit: bcef99c)
-- [x] T-3.3 — Pure helpers: names, sanitize, crop, restricted URLs (commit: ea9def8)
-- [x] T-3.4 — Manifest permissions, listeners and install (commit: c138a7f)
-- [x] T-3.5 — Page scripts: probe, capture, toast (commit: ad8d7d2)
-- [x] T-3.6 — Save-text slice (commit: 0fe1f72)
+- [x] T-3.1 — Shared contracts and message router (commit: 0088f07)
+- [x] T-3.2 — IndexedDB schema and data helpers (commit: 0088f07)
+- [x] T-3.3 — Pure helpers: names, sanitize, crop, restricted URLs (commit: 0088f07)
+- [x] T-3.4 — Manifest permissions, listeners and install (commit: 825ca81)
+- [x] T-3.5 — Page scripts: probe, capture, toast (commit: 825ca81)
+- [x] T-3.6 — Save-text slice (commit: f87c403)
 
 ### M4 — Popup and notebooks (local)
-- [x] T-4.1 — Popup shell and note list (commit: 9ee4f4d)
-- [x] T-4.2 — Notebook and note services (commit: 650b7b6)
-- [x] T-4.3 — Notebook picker and quick switcher (commit: 502251d)
-- [x] T-4.4 — Move and delete in the note list (commit: 252e88d)
-- [x] T-4.5 — Settings and confirm views (commit: da6e9b9)
+- [x] T-4.1 — Popup shell and note list (commit: 0b4244b)
+- [x] T-4.2 — Notebook and note services (commit: a241c0b)
+- [x] T-4.3 — Notebook picker and quick switcher (commit: 6919952)
+- [x] T-4.4 — Move and delete in the note list (commit: e50908d)
+- [x] T-4.5 — Settings and confirm views (commit: ee8ab00)
 
 ### M5 — Screenshots
-- [x] T-5.1 — Screenshot capture slice (commit: 1acfd1b)
-- [x] T-5.2 — Thumbnails and image viewer (commit: 73ff241)
+- [x] T-5.1 — Screenshot capture slice (commit: ee73239)
+- [x] T-5.2 — Thumbnails and image viewer (commit: b7bf901)
 
 ### M6 — Copy fallback
 - [ ] T-6.1 — Offscreen document and clipboard
@@ -115,8 +115,8 @@ Required by IMPLEMENTATION-PLAN M2 (Architecture §18). A fallback listed in §1
 | 2026-12-06 | Swap the two capture keys: `save-selection` (save text, incl. the PDF "Ctrl+C then key" fallback) defaults to Ctrl/⌘+Shift+X, and `screenshot` defaults to Ctrl/⌘+Shift+S. Ctrl+Shift+C was considered for text and rejected (Chrome DevTools Inspect, Docs word count). Affects T-3.4, T-3.6, T-5.1, T-6.x and any copy/e2e text naming the keys. | Decided by the user. | PRD (M-01/M-02, M-06…M-08, journeys, acceptance), ARCHITECTURE §9.4 and any key mentions, IMPLEMENTATION-PLAN milestone goals and task steps; README | PRD M-01, M-11, journeys 2–3; ARCHITECTURE §6.1 diagram, §9.4; IMPLEMENTATION-PLAN milestones 3 and 5, T-3.4, M5 goal; README (2026-12-06) |
 | 2026-12-05 | T-1.2 left three deliberate stopgaps because their proper files belong to later tasks. T-3.1 adds ErrorCode, replacing the plain-string `AppErrorShape.code` in `shared/messages.ts`, and returns a Reply error instead of silence for unknown or invalid messages. T-3.4 makes `sw/index.ts` call the `sw/messages.ts` handler and deletes the inline sender check. T-4.1 moves "eazy-notes v<version>" from `popup/main.ts` into `shared/copy.ts`. | Files are owned by those later tasks; reviewer flagged them so they aren't lost. | IMPLEMENTATION-PLAN T-3.1, T-3.4, T-4.1 steps | ARCHITECTURE §7.2; IMPLEMENTATION-PLAN T-3.1, T-3.4, T-4.1 (2026-12-06) |
 | 2026-12-07 | `getDebugInfo` reply shape: §7.3 says it "returns text", T-7.10 step 2 lists structured fields, and `popup/main.ts` reads `.data.version`. T-3.1 kept `DebugInfo = {version}` in `shared/messages.ts`. T-7.10 owns only `sw/alerts.ts`, so the docs must say whether T-7.10 may extend `DebugInfo` in `shared/messages.ts` (e.g. `{version, text}`). Affects T-4.1, T-7.10. | Reviewer of T-3.1 found the conflict; it doesn't block M3. | ARCHITECTURE §7.3; IMPLEMENTATION-PLAN T-7.10 Files owned | ARCHITECTURE §7.3; IMPLEMENTATION-PLAN T-7.10 Files owned and step 2, T-4.5 step 4 (2026-12-07) |
-| 2026-12-07 | E2E loads a temp copy of `dist/dev` with `oauth2` removed from the manifest (`key` kept, so the ID is unchanged); fix in `test/e2e/fixtures.ts` (commit 5773b25). | Since T-2.1 the dev build carries the real OAuth client ID from `.env.local`, and Playwright's Chrome for Testing 159 then refuses to load the unpacked extension at all, so every local e2e run timed out. CI (no `.env.local`) was unaffected. E2E uses the Google fake (T-7.1), so it doesn't need `oauth2`; `chrome.identity.getAuthToken` therefore can't work in e2e, so T-7.4's `google-connect.spec.ts` must stub identity. `test/e2e/fixtures.ts` is outside every M3 task's Files owned (T-1.2's file); the lead assigned the fix separately. | ARCHITECTURE §15.3 (e2e loads a copy without `oauth2`); IMPLEMENTATION-PLAN T-7.4 (stub identity in e2e) | ARCHITECTURE §15.3; IMPLEMENTATION-PLAN T-7.4 step 5 (2026-12-07) |
-| 2026-12-07 | §6.1 step 2 restricted list also includes the `chrome-untrusted:`, `devtools:` and `chrome-search:` schemes (in `sw/restricted.ts`). | Extensions can never script these pages. Without them, the rule "injection fails on a known non-restricted page → fallback B" would ask for clipboard access instead of showing "!". Raised by the T-3.3 reviewer. | ARCHITECTURE §6.1 step 2 (code in ea9def8) | ARCHITECTURE §6.1 step 2 (2026-12-07) |
+| 2026-12-07 | E2E loads a temp copy of `dist/dev` with `oauth2` removed from the manifest (`key` kept, so the ID is unchanged); fix in `test/e2e/fixtures.ts` (commit 0088f07). | Since T-2.1 the dev build carries the real OAuth client ID from `.env.local`, and Playwright's Chrome for Testing 159 then refuses to load the unpacked extension at all, so every local e2e run timed out. CI (no `.env.local`) was unaffected. E2E uses the Google fake (T-7.1), so it doesn't need `oauth2`; `chrome.identity.getAuthToken` therefore can't work in e2e, so T-7.4's `google-connect.spec.ts` must stub identity. `test/e2e/fixtures.ts` is outside every M3 task's Files owned (T-1.2's file); the lead assigned the fix separately. | ARCHITECTURE §15.3 (e2e loads a copy without `oauth2`); IMPLEMENTATION-PLAN T-7.4 (stub identity in e2e) | ARCHITECTURE §15.3; IMPLEMENTATION-PLAN T-7.4 step 5 (2026-12-07) |
+| 2026-12-07 | §6.1 step 2 restricted list also includes the `chrome-untrusted:`, `devtools:` and `chrome-search:` schemes (in `sw/restricted.ts`). | Extensions can never script these pages. Without them, the rule "injection fails on a known non-restricted page → fallback B" would ask for clipboard access instead of showing "!". Raised by the T-3.3 reviewer. | ARCHITECTURE §6.1 step 2 (code in 0088f07) | ARCHITECTURE §6.1 step 2 (2026-12-07) |
 | 2026-12-07 | T-3.2 also edits `eslint.config.js` (T-1.1's file) to block importing `db.write.ts` from `src/shared/**`, so its "ESLint blocks db.write.ts outside sw/" criterion holds for shared modules too. | The §4.3 rules only covered popup/welcome/viewer/offscreen/page, so a shared module could carry db.write into the popup. No running task owns the file. | IMPLEMENTATION-PLAN T-3.2 Files owned | ARCHITECTURE §4.3; IMPLEMENTATION-PLAN T-3.2 Files owned (2026-12-07) |
 | 2026-12-07 | Probe `isCanvasLike` = the focused element is a `CANVAS`, OR (the frame URL is `about:blank`/`about:srcdoc` AND the focused element is editable (contenteditable/textarea) AND the selection is empty). Accepted edge: old iframe editors (TinyMCE/CKEditor 4 in an about:blank frame) with an empty selection get fallback A instead of "Nothing selected". Also, `capture` needs Turndown, so it ships as the `page/capture.js` file: the SW injects it with `executeScript({files})`, then calls `globalThis.eazyNotesCapture()` with `{func}` in the chosen frame. `probe` and `toast` stay self-contained funcs. Affects T-3.5, T-3.6, T-6.2. | §6.1 step 4 sends Docs' focused about:blank frame to fallback A, but Docs' focused element there is a contenteditable text sink with an empty selection, not a CANVAS, and the doc also says "an empty selection in a contenteditable is not canvas-like". Raised by fe-3-5 on T-3.5. | ARCHITECTURE §6.1 steps 3–5; IMPLEMENTATION-PLAN T-3.5 step 4 | ARCHITECTURE §4.2, §6.1 diagram and steps 3–5, §7.1; IMPLEMENTATION-PLAN T-3.5 step 4, T-3.6 step 2, T-6.2 step 1; edge accepted by the user, PRD unchanged (2026-12-07) |
 | 2026-12-07 | Sweep runs on `onStartup` and on popup open (`sweep` message) only, not on every SW wake, and there is no `sweep` alarm (the dead branch in `sw/commands.ts` was removed). | R-9: sweep scans every note row, which would add DB work to every cold save; deleted notes are already hidden by `deletedAt`. Raised in the T-3.4 review. | ARCHITECTURE §6.3 "Scheduled work" ("also run on SW start", sweep alarm) | ARCHITECTURE §6.3 Scheduled work and Install / startup rows (2026-12-07) |

@@ -52,9 +52,8 @@ The build runs as an agent team: one **lead** and at most 10 **teammates** at a 
 
 ## Committing
 - Only the lead commits. Commit only green code: every required command passes at every commit.
-- One task = 1–3 commits, staging only that task's "Files owned".
-- The lead commits `PROGRESS.md` in batches: at the end of each milestone, or when a blocker or decision needs to be on record.
-- The lead commits the docs-keeper's edits as their own commit, together with the `PROGRESS.md` update that records where each row was carried.
+- Commit only major changes: one commit per completed task (two at most for a large one), staging that task's "Files owned". Small tasks or follow-up fixes that belong together may share one commit, but never bundle a whole milestone into one commit.
+- No commits of their own for review fixes, follow-ups, the docs-keeper's edits or `PROGRESS.md` updates: fold them into the next task commit (the milestone-close `PROGRESS.md` update goes into the milestone's last task commit).
 - Every commit follows the rules in `docs/internal/`.
 
 ## Finishing a task

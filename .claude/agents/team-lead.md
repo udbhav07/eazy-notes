@@ -40,14 +40,14 @@ Its "Carried to docs" cell tells you where each row stands:
 To carry rows:
 1. Spawn or reuse a `docs-keeper`. Give it the rows to carry and the IDs of the tasks in progress. Carry rows before assigning any task they affect, and always before you stop at the end of a milestone.
 2. When it reports, fill each row's "Carried to docs" cell with what it changed (e.g. "ARCHITECTURE §12.1, IMPLEMENTATION-PLAN T-2.1 (2026-12-06)"), or "no change needed".
-3. Commit the doc edits as their own commit, following docs/internal/: stage only the doc files it changed, plus the PROGRESS.md update.
+3. Don't commit the doc edits on their own: stage the doc files it changed, plus the PROGRESS.md update, with the next task commit.
 4. If it flags NEEDS USER, pass its question and recommendation to the user unchanged, log it under Blockers, and carry the row once the user answers.
 
 ## When a teammate reports done
 1. Spawn or reuse a reviewer to check the task. If it finds issues, have the task's teammate (or test-writer for tests) fix them, then review again.
 2. Run every required command from CLAUDE.md yourself. All must pass.
-3. Commit the task's files following the rules in docs/internal/. You are the only agent that commits. Stage only that task's "Files owned"; never `git add -A`.
-4. Update docs/AI/PROGRESS.md: task board (`[x]` with the commit hash), Active work, Next up. Commit PROGRESS.md in batches as CLAUDE.md says: at the end of a milestone, or when a blocker or decision needs to be on record.
+3. Commit the task's files following the rules in docs/internal/, as one commit per task (fold review fixes in). You are the only agent that commits. Stage only that task's "Files owned"; never `git add -A`.
+4. Update docs/AI/PROGRESS.md: task board (`[x]` with the commit hash), Active work, Next up. Commit PROGRESS.md together with the task commit, never on its own (CLAUDE.md § Committing).
 
 ## Stop and ask the user when
 - A task is blocked on a product question (log it under Blockers first).
