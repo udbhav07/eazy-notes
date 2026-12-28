@@ -10,7 +10,6 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 ## Active work
 | Task ID | Owner (agent name) | Started | Notes |
 |---|---|---|---|
-| T-4.1 | fe-4-1 (frontend-dev) | 2026-12-28 | Parallel with T-4.2 |
 
 ## Task board
 
@@ -32,11 +31,11 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 - [x] T-3.6 — Save-text slice (commit: 0fe1f72)
 
 ### M4 — Popup and notebooks (local)
-- [~] T-4.1 — Popup shell and note list
+- [x] T-4.1 — Popup shell and note list (commit: 9ee4f4d)
 - [x] T-4.2 — Notebook and note services (commit: 650b7b6)
-- [ ] T-4.3 — Notebook picker and quick switcher
+- [~] T-4.3 — Notebook picker and quick switcher
 - [ ] T-4.4 — Move and delete in the note list
-- [ ] T-4.5 — Settings and confirm views
+- [~] T-4.5 — Settings and confirm views
 
 ### M5 — Screenshots
 - [ ] T-5.1 — Screenshot capture slice
@@ -124,6 +123,10 @@ Required by IMPLEMENTATION-PLAN M2 (Architecture §18). A fallback listed in §1
 | 2026-12-07 | Until T-6.2 (M6) exists, a fallback A/B outcome from `decide()` saves nothing and shows the toast `errorMessage('clipboard-denied')` ("Can't read the selection here. Use right-click → Save to eazy-notes"), or "!" when no toast is possible. T-6.2 replaces this. | The docs don't say what M3 shows for a fallback outcome; right-click works on those pages in M3 (`info.selectionText`), so the message is true. Raised by fs-3-6 on T-3.6. | none (interim; T-6.2 already defines the final behaviour) | no change needed |
 | 2026-12-28 | `DB_CHANNEL = 'db'` moves from `sw/save.ts` into `shared/constants.ts`; T-4.2 makes the move (adds `src/shared/constants.ts` and `src/sw/save.ts` to its Files owned) and broadcasts with it; T-4.1 imports it from `shared/constants.ts` instead of owning that move. | T-4.1 (popup listens) and T-4.2 (SW broadcasts) both need the name and run in parallel; one owner avoids a shared-file clash. Replaces the T-3.6 review nit that gave the move to T-4.1. | IMPLEMENTATION-PLAN T-4.1, T-4.2 Files owned | IMPLEMENTATION-PLAN T-4.1 (Depends on, Parallel-safe, step 1), T-4.2 (Files owned, Depends on, Parallel-safe, step 3); ARCHITECTURE §6.3 Broadcast (2026-12-28) |
 | 2026-12-28 | T-4.3 adds the `@axe-core/playwright` devDependency (`package.json`, `package-lock.json` added to its Files owned) for its picker axe scan; T-9.1 reuses it instead of adding it. | T-4.3's done-when requires an axe scan, but only T-9.1 (M9) installs axe. | IMPLEMENTATION-PLAN T-4.3 Files owned, T-9.1 Files owned | IMPLEMENTATION-PLAN T-4.3 (Files owned, step 4), T-9.1 (Files owned, Depends on, step 3) (2026-12-28) |
+| 2026-12-28 | T-4.3 also edits `test/unit/sw/commands.test.ts` (T-3.4's file) to add the `switch-notebook` route case. | T-3.4 review nit; T-4.3 changes the switcher handler in `sw/commands.ts`, and coding-guidelines T0 needs its test. No running task owns the file. | IMPLEMENTATION-PLAN T-4.3 Files owned | IMPLEMENTATION-PLAN T-4.3 Files owned (2026-12-28) |
+| 2026-12-28 | T-4.3 also edits `src/sw/messages.ts` (the setActive handler, and createNotebook when `makeActive`) and `test/unit/sw/messages.test.ts`, so that after a pick or create from the popup the SW toasts "Now saving to X" via `toastNowSaving` in `sw/commands.ts` (or flashes "!"). | §6.3 says the SW toasts after `setActive`; the only hook is the message handler, which no running task owns. Raised by fe-4-1 on T-4.3. | IMPLEMENTATION-PLAN T-4.3 Files owned | IMPLEMENTATION-PLAN T-4.3 Files owned, step 3 (2026-12-28) |
+| 2026-12-28 | T-4.5 also edits `src/shared/copy.ts` (a delete-notebook confirm text built from PRD M-21, and a "Copied" status for Copy debug info) and `src/popup/popup.html` (CSS for the settings and confirm classes). | T-4.5 needs user-facing strings (CLAUDE.md: they live in copy.ts) and styles; T-4.1, which owned both, is committed, and T-4.3 doesn't own them. | IMPLEMENTATION-PLAN T-4.5 Files owned | IMPLEMENTATION-PLAN T-4.5 Files owned (2026-12-28) |
+| 2026-12-28 | T-4.5 adds `test/unit/popup/settings.test.ts` (shortcut row text, notebook order, confirm view), and `renderSettings` returns a ViewHandle with `dispose()` that `main.ts` (T-4.3) calls on a view swap. | docs/internal coding-guidelines T0 requires unit tests for new behaviour, which the plan's e2e-only step misses; the channel would leak when `{show:'switcher'}` replaces Settings. Raised by the T-4.5 reviewer. | IMPLEMENTATION-PLAN T-4.5 Files owned and steps; T-4.3 step 1 | IMPLEMENTATION-PLAN T-4.5 (Files owned, steps 1 and 5), T-4.3 step 1 (2026-12-28) |
 
 ## Deviations from docs
 Anything built differently from PRD.md or ARCHITECTURE.md, and why. Each one needs the user's approval. Pre-approved §18 fallbacks go under Spike results, not here; a fallback that changes what a doc says also gets a Decisions row.

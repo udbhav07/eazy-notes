@@ -261,11 +261,11 @@ Goal: the user can manage everything locally: see, search and filter notes, swit
 - Role: frontend
 - Depends on: T-4.1, T-4.2, T-3.5, T-3.6 (toast and badge), T-2.2 (R-2 result)
 - Parallel-safe with: T-4.5
-- Files owned: `src/popup/components/notebookPicker.ts` (`notebookPicker({current?, mode, onPick, onCreate})`), `src/popup/components/header.ts` (dropdown), `src/popup/main.ts` (switcher view and `{show:'switcher'}`), `src/sw/commands.ts` (switcher handler), `src/page/switcher.ts` (in-page R-2 fallback switcher), `test/unit/popup/notebookPicker.test.ts`, `test/unit/page/switcher.test.ts`, `test/e2e/switcher.spec.ts`, `package.json` and `package-lock.json` (adds `@axe-core/playwright`, first use of axe; T-9.1 reuses it)
+- Files owned: `src/popup/components/notebookPicker.ts` (`notebookPicker({current?, mode, onPick, onCreate})`), `src/popup/components/header.ts` (dropdown), `src/popup/main.ts` (switcher view and `{show:'switcher'}`), `src/sw/commands.ts` (switcher handler), `src/sw/messages.ts` (`setActive` handler, and `createNotebook` when `makeActive`, toast via `toastNowSaving`), `test/unit/sw/messages.test.ts`, `src/page/switcher.ts` (in-page R-2 fallback switcher), `test/unit/popup/notebookPicker.test.ts`, `test/unit/sw/commands.test.ts` (adds the `switch-notebook` route case), `test/unit/page/switcher.test.ts`, `test/e2e/switcher.spec.ts`, `package.json` and `package-lock.json` (adds `@axe-core/playwright`, first use of axe; T-9.1 reuses it)
 - Steps:
-  1. A picker usable in switcher, dropdown and move modes: search box focused on open, typing filters, most recently used first, active notebook highlighted, ↑/↓ move, Enter picks, Esc exits, `Create "<typed text>"` when nothing matches, with inline name errors. After a pick, create or Esc, a hotkey-opened switcher closes the popup; the header dropdown returns to the list.
+  1. A picker usable in switcher, dropdown and move modes: search box focused on open, typing filters, most recently used first, active notebook highlighted, ↑/↓ move, Enter picks, Esc exits, `Create "<typed text>"` when nothing matches, with inline name errors. After a pick, create or Esc, a hotkey-opened switcher closes the popup; the header dropdown returns to the list. `main.ts` keeps the current view's `ViewHandle` and calls its `dispose()` on every view swap (`renderSettings` returns one, T-4.5).
   2. Switcher hotkey: set `popupIntent {view:'switcher'}` and call `action.openPopup()`, or post `{show:'switcher'}` if the popup is already open. If `openPopup()` rejects, apply the R-2 fallback (Architecture §6.3 "Quick switcher", §18 R-2): the in-page switcher (`src/page/switcher.ts`) drawn top right on scriptable pages; elsewhere the "!" badge and the toast "Click the eazy-notes icon to switch notebooks".
-  3. On pick, send `setActive` and toast "Now saving to X" in the tab that had focus.
+  3. On pick, send `setActive` and toast "Now saving to X" in the tab that had focus. For a pick or create from the popup, the SW toasts it (`toastNowSaving` in `sw/commands.ts`, called from the `setActive` and `createNotebook`-with-`makeActive` handlers in `sw/messages.ts`), or flashes "!" where no toast is possible.
   4. E2E: journey 1 (Ctrl+Shift+Y → type "rea" → Enter), create-from-switcher, keyboard only, page selection kept, plus an axe scan of the picker (installs `@axe-core/playwright`).
 - Done when: required commands pass, including e2e, and the axe scan of the picker has no violations.
 - Commit point: one commit.
@@ -291,13 +291,13 @@ Goal: the user can manage everything locally: see, search and filter notes, swit
 - Role: frontend
 - Depends on: T-4.1, T-4.2
 - Parallel-safe with: T-4.3, T-4.4
-- Files owned: `src/popup/views/settings.ts`, `src/popup/views/confirm.ts`; stubs: `src/popup/components/googleSection.ts`, `fallbackSwitch.ts`, `exportSection.ts` (reused by Welcome, §4.1); `test/e2e/settings.spec.ts`
+- Files owned: `src/popup/views/settings.ts`, `src/popup/views/confirm.ts`, `src/shared/copy.ts` (adds the delete-notebook confirm text from PRD M-21 and a "Copied" status for Copy debug info), `src/popup/popup.html` (CSS for the settings and confirm classes); stubs: `src/popup/components/googleSection.ts`, `fallbackSwitch.ts`, `exportSection.ts` (reused by Welcome, §4.1); `test/unit/popup/settings.test.ts`, `test/e2e/settings.spec.ts`
 - Steps:
-  1. Settings layout, opened from the ⚙ button in the list header with Back to return, with sections Google / Notebooks / Shortcuts / Copy fallback / Export / About. Google, fallback and export render from the three component stubs so later tasks fill them without touching `settings.ts`.
+  1. Settings layout, opened from the ⚙ button in the list header with Back to return, with sections Google / Notebooks / Shortcuts / Copy fallback / Export / About. Google, fallback and export render from the three component stubs so later tasks fill them without touching `settings.ts`. `renderSettings` returns a `ViewHandle` with `dispose()`, which `main.ts` (T-4.3) calls on a view swap.
   2. Notebooks: rename inline (inline name errors), delete through the confirm view (Delete / Cancel buttons). Inbox has no rename/delete.
   3. Shortcuts: all 4 from `commands.getAll()`, re-read every time the popup opens, each with **Change** → `chrome://extensions/shortcuts`, and "not set" text when one is taken by another add-on.
   4. About: one-way sync line, uninstall warning, support link and privacy link (from the `__SUPPORT_URL__` / `__PRIVACY_POLICY_URL__` build defines, §12.1), version, **Copy debug info** (calls `getDebugInfo` and copies the `DebugInfo` object as pretty-printed JSON, §7.3).
-  5. E2E: rename, rename duplicate error, delete via confirm, shortcuts listed.
+  5. Unit test (`settings.test.ts`): shortcut row text, notebook order, confirm view. E2E: rename, rename duplicate error, delete via confirm, shortcuts listed.
 - Done when: required commands pass, including e2e.
 - Commit point: one commit.
 

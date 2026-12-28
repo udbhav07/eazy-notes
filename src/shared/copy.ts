@@ -87,6 +87,9 @@ export const text = {
   didntSyncFilter: "Didn't sync",
   synced: 'Synced',
   waitingToSync: 'Waiting to sync',
+  screenshot: 'Screenshot',
+  searchNotes: 'Search notes',
+  filterNotes: 'Filter notes',
   retry: 'Retry',
   moveTo: 'Move to…',
   delete: 'Delete',
@@ -253,6 +256,10 @@ export function offline(waiting: number): string {
   return `Offline · ${waiting} waiting`;
 }
 
+export function waiting(waiting: number): string {
+  return `${waiting} waiting`;
+}
+
 export function didntSync(failed: number): string {
   return `${failed} didn't sync`;
 }
@@ -300,6 +307,11 @@ export function lastBackup(days: number): string {
 /** "3 notes didn't sync. Open eazy-notes to retry." (M-53). */
 export function syncFailedAlert(failed: number): string {
   return `${count(failed, 'note')} didn't sync. Open ${APP_NAME} to retry.`;
+}
+
+/** "eazy-notes v0.1.0" in the popup footer. */
+export function versionLabel(version: string): string {
+  return `${APP_NAME} v${version}`;
 }
 
 /** "5 min ago" for the note list (M-24). */
