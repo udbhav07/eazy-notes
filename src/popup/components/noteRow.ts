@@ -42,11 +42,37 @@ function sourceLink(note: Note): HTMLElement {
   return link;
 }
 
+export type RowActions = {
+  onMove: (note: Note) => void;
+  /** Resolves when the reply is in; the row's buttons stay disabled until then. */
+  onDelete: (note: Note) => Promise<void>;
+};
+
+function actionButtons(note: Note, actions: RowActions): HTMLElement {
+  const move = element('button', 'move-button', text.moveTo);
+  move.type = 'button';
+  move.addEventListener('click', () => actions.onMove(note));
+  const remove = element('button', 'delete-button', text.delete);
+  remove.type = 'button';
+  remove.addEventListener('click', () => {
+    move.disabled = true;
+    remove.disabled = true;
+    const enable = (): void => {
+      move.disabled = false;
+      remove.disabled = false;
+    };
+    actions.onDelete(note).then(enable, enable);
+  });
+  const buttons = element('div', 'note-actions');
+  buttons.append(move, remove);
+  return buttons;
+}
+
 /**
  * One list row. An image note gets an `<img>` without `src`; the list fills it in once the
  * thumbnail has loaded.
  */
-export function noteRow(note: Note, now: number): HTMLLIElement {
+export function noteRow(note: Note, now: number, actions?: RowActions): HTMLLIElement {
   const row = document.createElement('li');
   row.className = 'note';
   row.dataset.noteId = note.id;
@@ -70,5 +96,6 @@ export function noteRow(note: Note, now: number): HTMLLIElement {
   const meta = element('div', 'meta');
   meta.append(sourceLink(note), time, state);
   row.append(meta);
+  if (actions) row.append(actionButtons(note, actions));
   return row;
 }

@@ -276,10 +276,10 @@ Goal: the user can manage everything locally: see, search and filter notes, swit
 - Role: frontend
 - Depends on: T-4.3
 - Parallel-safe with: T-4.5
-- Files owned: `src/popup/components/noteRow.ts`, `src/popup/components/statusSlot.ts`, `test/e2e/note-actions.spec.ts`
+- Files owned: `src/popup/components/noteRow.ts`, `src/popup/components/statusSlot.ts`, `src/popup/views/list.ts` (passes Move/Delete handlers to `noteRow`, opens the picker in move mode, mounts the status slot), `src/popup/main.ts` (status-slot mount removed; `renderList` mounts it), `test/e2e/skeleton.spec.ts` (finds the version by `#version`), `test/unit/popup/list.test.ts`, `src/shared/copy.ts` and `src/popup/popup.html` (drops `role="status"` from the version footer; other additions only, if a string or style is missing), `test/e2e/note-actions.spec.ts`
 - Steps:
   1. "Move to…" on a row opens the picker in move mode (same keys as the switcher; Esc cancels) with the current notebook shown `aria-disabled` and labelled "current". Show "Moved to X notes".
-  2. Delete with a 5 s Undo in the status slot (`role=status`, Undo reachable by Tab). Unsynced notes show "Deleted."; synced notes show "Deleted here. Still in Google Docs." If the note's op was running, the text switches to the synced one once the note turns synced.
+  2. Delete with a 5 s Undo in the status slot (`role=status`, the popup's only live region since the version footer drops that role; Undo reachable by Tab). Unsynced notes show "Deleted."; synced notes show "Deleted here. Still in Google Docs." If the note's op was running, the text switches to the synced one once the note turns synced.
   3. Disable controls while waiting for a reply and show reply errors inline.
   4. E2E: journey 5 (local part), delete + undo, undo after 5 s rejected.
 - Done when: required commands pass, including e2e.

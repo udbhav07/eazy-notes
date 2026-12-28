@@ -3,13 +3,14 @@
 Live status log. Read this first. Only the lead edits this file; teammates report to the lead and never write here (see `CLAUDE.md` § Team). The lead updates it after every committed task, blocker and decision, and commits it in batches: at the end of each milestone, or when a blocker or decision needs to be on record. Requirements and design stay in [PRD.md](PRD.md) and [ARCHITECTURE.md](ARCHITECTURE.md); refer to them by ID here.
 
 ## Current status
-- Milestone: 4 — Popup and notebooks (local) (in progress; M3 reviewed by the user)
+- Milestone: 4 — Popup and notebooks (local) (done, waiting for the user's review)
 - Last updated: 2026-12-28
-- Summary: M3 done. Selected text saves to the active notebook with Ctrl/⌘+Shift+X or right-click, in one transaction, with a toast or badge after commit; works offline with no Google. Local headless e2e fixed (Chrome for Testing rejects unpacked extensions with `oauth2`). Eight M3 decisions logged and carried to the docs. Fallback A/B pages (Docs, PDFs, cross-site frames) show an interim message until T-6.2.
+- Summary: M4 done. The popup lists notes (search, three filters, live updates that keep scroll and keyboard focus), the quick switcher (Ctrl/⌘+Shift+Y) picks or creates a notebook from any page with the R-2 in-page/badge fallback, notes move and delete with a 5 s Undo, and Settings renames/deletes notebooks, lists shortcuts and copies debug info. The axe scan of the picker passes with no rules disabled. All M4 decisions carried to the docs.
 
 ## Active work
 | Task ID | Owner (agent name) | Started | Notes |
 |---|---|---|---|
+| — | — | — | — |
 
 ## Task board
 
@@ -33,8 +34,8 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 ### M4 — Popup and notebooks (local)
 - [x] T-4.1 — Popup shell and note list (commit: 9ee4f4d)
 - [x] T-4.2 — Notebook and note services (commit: 650b7b6)
-- [~] T-4.3 — Notebook picker and quick switcher
-- [ ] T-4.4 — Move and delete in the note list
+- [x] T-4.3 — Notebook picker and quick switcher (commit: 502251d)
+- [x] T-4.4 — Move and delete in the note list (commit: 252e88d)
 - [x] T-4.5 — Settings and confirm views (commit: da6e9b9)
 
 ### M5 — Screenshots
@@ -128,6 +129,8 @@ Required by IMPLEMENTATION-PLAN M2 (Architecture §18). A fallback listed in §1
 | 2026-12-28 | T-4.5 also edits `src/shared/copy.ts` (a delete-notebook confirm text built from PRD M-21, and a "Copied" status for Copy debug info) and `src/popup/popup.html` (CSS for the settings and confirm classes). | T-4.5 needs user-facing strings (CLAUDE.md: they live in copy.ts) and styles; T-4.1, which owned both, is committed, and T-4.3 doesn't own them. | IMPLEMENTATION-PLAN T-4.5 Files owned | IMPLEMENTATION-PLAN T-4.5 Files owned (2026-12-28) |
 | 2026-12-28 | T-4.5 adds `test/unit/popup/settings.test.ts` (shortcut row text, notebook order, confirm view), and `renderSettings` returns a ViewHandle with `dispose()` that `main.ts` (T-4.3) calls on a view swap. | docs/internal coding-guidelines T0 requires unit tests for new behaviour, which the plan's e2e-only step misses; the channel would leak when `{show:'switcher'}` replaces Settings. Raised by the T-4.5 reviewer. | IMPLEMENTATION-PLAN T-4.5 Files owned and steps; T-4.3 step 1 | IMPLEMENTATION-PLAN T-4.5 (Files owned, steps 1 and 5), T-4.3 step 1 (2026-12-28) |
 | 2026-12-28 | T-4.3 also edits `src/popup/views/list.ts` and `test/unit/popup/list.test.ts` (passes an `onNotebook` handler to the header for the dropdown) and `src/popup/popup.html` (a visually hidden `<h1>` so the axe scan passes with no rules disabled). | The header dropdown needs a callback from the list view; axe's `page-has-heading-one` failed on the popup. T-4.1, which owned these files, is committed, and no running task owns them. | IMPLEMENTATION-PLAN T-4.3 Files owned and Parallel-safe, T-4.5 Parallel-safe (2026-12-28) |
+| 2026-12-28 | T-4.4 also edits `src/popup/views/list.ts` (passes Move/Delete handlers to `noteRow`, opens the picker in move mode, mounts the status slot) and `test/unit/popup/list.test.ts`, plus `src/shared/copy.ts` / `src/popup/popup.html` for additions only if a string or style is missing. | `list.ts` builds rows as `noteRow(note, now)` with no handlers, so Move/Delete can't be wired from `noteRow.ts` alone. T-4.1 and T-4.3, which edited these files, are committed. | IMPLEMENTATION-PLAN T-4.4 Files owned | IMPLEMENTATION-PLAN T-4.4 Files owned (2026-12-28) |
+| 2026-12-28 | T-4.4 also edits `src/popup/main.ts` (the status slot is mounted by `renderList`, not `main.ts`) and `test/e2e/skeleton.spec.ts` (finds the version by `#version`); the version footer drops `role="status"`, so the status slot is the popup's only `role=status` live region. | The slot needs `role=status` (plan T-4.4, §13), and the footer's role made screen readers read the version on every open (T-4.1 review nit). No running task owns these files. | IMPLEMENTATION-PLAN T-4.4 Files owned; T-1.2 note if it names the footer role | IMPLEMENTATION-PLAN T-4.4 Files owned and step 2; T-1.2 and ARCHITECTURE §13 no change needed (2026-12-28) |
 
 ## Deviations from docs
 Anything built differently from PRD.md or ARCHITECTURE.md, and why. Each one needs the user's approval. Pre-approved §18 fallbacks go under Spike results, not here; a fallback that changes what a doc says also gets a Decisions row.
@@ -137,4 +140,6 @@ Anything built differently from PRD.md or ARCHITECTURE.md, and why. Each one nee
 | — | — | — | — | — | — |
 
 ## Next up
-1. User reviews M3, then M4: T-4.1 — Popup shell and note list and T-4.2 — Notebook and note services. T-4.3 also adds a commands.test.ts case for the `switch-notebook` route (T-3.4 review nit). T-4.1 moves the BroadcastChannel name `DB_CHANNEL` from `sw/save.ts` into `shared/constants.ts` when the popup starts listening (T-3.6 review nit).
+1. User reviews M4, then M5: T-5.1 — Screenshot capture slice.
+2. Manual checks for the user's M4 review: (a) an in-page (R-2) switcher pick still applies after it sits open more than 30 s (the SW may stop while it waits); (b) a `file:` source link opens from the popup (Chrome often blocks extension pages from opening file:// URLs).
+3. Known small gaps, not blocking: on a Chrome network-error page under an http URL the switcher hotkey now does nothing (no "!"); if the last visible row leaves the list while focused, focus drops to <body>; in-page switcher name errors show as a toast, not inline.

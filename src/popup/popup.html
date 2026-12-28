@@ -203,8 +203,16 @@
         color: var(--muted);
         font-size: 12px;
       }
-      .status-slot:empty {
-        display: none;
+      .status-slot:not(:empty) {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 6px 0;
+      }
+      .note-actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 4px;
       }
       #version {
         margin: 0;
@@ -281,8 +289,9 @@
       <h1 id="app-title" class="sr-only"></h1>
       <div id="view"></div>
     </main>
-    <div id="status-slot-host"></div>
-    <p id="version" role="status"></p>
+    <footer>
+      <p id="version"></p>
+    </footer>
     <script src="popup.js"></script>
   </body>
 </html>

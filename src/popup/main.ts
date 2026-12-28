@@ -8,7 +8,6 @@ import { text, versionLabel } from '../shared/copy.ts';
 import { request, type Reply } from '../shared/messages.ts';
 import { local, session } from '../shared/storage.ts';
 import { notebookPicker } from './components/notebookPicker.ts';
-import { statusSlot } from './components/statusSlot.ts';
 import { renderConfirm } from './views/confirm.ts';
 import { renderGrant } from './views/grant.ts';
 import { parseChanged, renderList, type ViewHandle } from './views/list.ts';
@@ -18,10 +17,8 @@ type ViewName = 'list' | 'settings' | 'grant' | 'confirm' | 'switcher' | 'dropdo
 
 const viewHost = document.getElementById('view');
 const footer = document.getElementById('version');
-const slotHost = document.getElementById('status-slot-host');
-if (!viewHost || !footer || !slotHost) throw new Error('popup.html is missing its containers');
+if (!viewHost || !footer) throw new Error('popup.html is missing its containers');
 const root: HTMLElement = viewHost;
-slotHost.append(statusSlot());
 const title = document.getElementById('app-title');
 if (title) title.textContent = text.appName;
 

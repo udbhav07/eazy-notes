@@ -7,5 +7,5 @@ const { version } = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8')) as { version
 
 test('popup shows the extension version from the service worker', async ({ page, extensionId }) => {
   await page.goto(`chrome-extension://${extensionId}/popup.html`);
-  await expect(page.getByRole('status')).toHaveText(`eazy-notes v${version}`);
+  await expect(page.locator('#version')).toHaveText(`eazy-notes v${version}`);
 });

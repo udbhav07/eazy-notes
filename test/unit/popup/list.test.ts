@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { statusSlot } from '../../../src/popup/components/statusSlot.ts';
 import { header } from '../../../src/popup/components/header.ts';
 import { isOpenableUrl, noteRow, syncState } from '../../../src/popup/components/noteRow.ts';
 import {
@@ -138,6 +139,150 @@ describe('noteRow', () => {
     const row = noteRow(note({ type: 'image', plain: '' }), NOW);
     expect(row.querySelector('img')?.alt).toBe('Screenshot');
     expect(row.querySelector('.snippet')).toBeNull();
+  });
+});
+
+describe('noteRow actions', () => {
+  it('has no buttons without handlers', () => {
+    expect(noteRow(note(), NOW).querySelector('button')).toBeNull();
+  });
+
+  it('calls onMove with the note', () => {
+    const onMove = vi.fn();
+    const target = note();
+    noteRow(target, NOW, { onMove, onDelete: vi.fn() })
+      .querySelector<HTMLButtonElement>('.move-button')
+      ?.click();
+    expect(onMove).toHaveBeenCalledExactlyOnceWith(target);
+  });
+
+  it('disables both buttons until the delete reply is in', async () => {
+    let reply: () => void = () => undefined;
+    const onDelete = vi.fn(() => new Promise<void>((resolve) => (reply = resolve)));
+    const row = noteRow(note(), NOW, { onMove: vi.fn(), onDelete });
+    const remove = row.querySelector<HTMLButtonElement>('.delete-button');
+    const move = row.querySelector<HTMLButtonElement>('.move-button');
+    remove?.click();
+    expect([remove?.disabled, move?.disabled]).toEqual([true, true]);
+    remove?.click();
+    expect(onDelete).toHaveBeenCalledOnce();
+    reply();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect([remove?.disabled, move?.disabled]).toEqual([false, false]);
+  });
+});
+
+describe('statusSlot', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('is an empty status region until something is shown', () => {
+    const slot = statusSlot();
+    expect(slot.element.getAttribute('role')).toBe('status');
+    expect(slot.element.textContent).toBe('');
+  });
+
+  it('shows a message and clears itself after the given time', () => {
+    const slot = statusSlot();
+    slot.show('Deleted.', { ms: 5000 });
+    expect(slot.element.textContent).toBe('Deleted.');
+    vi.advanceTimersByTime(4999);
+    expect(slot.element.textContent).toBe('Deleted.');
+    vi.advanceTimersByTime(1);
+    expect(slot.element.textContent).toBe('');
+  });
+
+  it('runs the action, clears on success and keeps the button across setMessage', async () => {
+    const slot = statusSlot();
+    const run = vi.fn(() => Promise.resolve(undefined));
+    slot.show('Deleted.', { action: { label: 'Undo', run } });
+    const button = slot.element.querySelector('button');
+    slot.setMessage('Deleted here. Still in Google Docs.');
+    expect(slot.element.querySelector('button')).toBe(button);
+    expect(slot.element.textContent).toBe('Deleted here. Still in Google Docs.Undo');
+    button?.click();
+    expect(button?.disabled).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run).toHaveBeenCalledOnce();
+    expect(slot.element.textContent).toBe('');
+  });
+
+  it('shows the error an action returns', async () => {
+    const slot = statusSlot();
+    slot.show('Deleted.', {
+      action: { label: 'Undo', run: () => Promise.resolve('Too late to undo') },
+    });
+    slot.element.querySelector('button')?.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(slot.element.textContent).toBe('Too late to undo');
+  });
+});
+
+describe('statusSlot focus and errors', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.replaceChildren();
+  });
+
+  const undoAction = (run: () => Promise<string | undefined>) => ({ label: 'Undo', run });
+
+  it('reports "done" with the focus state when the action succeeds', async () => {
+    const slot = statusSlot();
+    document.body.append(slot.element);
+    const onClear = vi.fn();
+    slot.show('Deleted.', { action: undoAction(() => Promise.resolve(undefined)), onClear });
+    slot.focusAction();
+    slot.element.querySelector('button')?.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onClear).toHaveBeenCalledExactlyOnceWith({ reason: 'done', hadFocus: true });
+  });
+
+  it('reports "timeout" without focus when nothing in the slot had it', () => {
+    const slot = statusSlot();
+    document.body.append(slot.element);
+    const onClear = vi.fn();
+    slot.show('Deleted.', { ms: 5000, onClear });
+    vi.advanceTimersByTime(5000);
+    expect(onClear).toHaveBeenCalledExactlyOnceWith({ reason: 'timeout', hadFocus: false });
+  });
+
+  it('reports "replaced" when another message or clear() takes over', () => {
+    const slot = statusSlot();
+    const onClear = vi.fn();
+    slot.show('Deleted.', { onClear });
+    slot.show('Another');
+    expect(onClear).toHaveBeenCalledExactlyOnceWith({ reason: 'replaced', hadFocus: false });
+    slot.clear();
+    expect(slot.element.textContent).toBe('');
+  });
+
+  it('gives an error from the action the same timeout', async () => {
+    const slot = statusSlot();
+    slot.show('Deleted.', {
+      ms: 5000,
+      action: undoAction(() => Promise.resolve('Too late to undo')),
+    });
+    slot.element.querySelector('button')?.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(slot.element.textContent).toBe('Too late to undo');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(slot.element.textContent).toBe('');
+  });
+
+  it('shows the generic error, with the timeout, when the action rejects', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const slot = statusSlot();
+    slot.show('Deleted.', {
+      ms: 5000,
+      action: undoAction(() => Promise.reject(new Error('port closed'))),
+    });
+    slot.element.querySelector('button')?.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(slot.element.textContent).toBe('Something went wrong. Try again.');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(slot.element.textContent).toBe('');
   });
 });
 

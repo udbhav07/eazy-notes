@@ -1,8 +1,23 @@
 import { header } from '../components/header.ts';
-import { noteRow } from '../components/noteRow.ts';
-import { INBOX_ID, LIST_BATCH_SIZE, SEARCH_DEBOUNCE_MS } from '../../shared/constants.ts';
-import { errorMessage, noNotesYet, showing, text, type Platform } from '../../shared/copy.ts';
+import { notebookPicker } from '../components/notebookPicker.ts';
+import { noteRow, type RowActions } from '../components/noteRow.ts';
+import { statusSlot } from '../components/statusSlot.ts';
+import {
+  INBOX_ID,
+  LIST_BATCH_SIZE,
+  SEARCH_DEBOUNCE_MS,
+  UNDO_DELETE_MS,
+} from '../../shared/constants.ts';
+import {
+  errorMessage,
+  movedTo,
+  noNotesYet,
+  showing,
+  text,
+  type Platform,
+} from '../../shared/copy.ts';
 import { getNote, getThumb, listNotebooks, listNotes } from '../../shared/db.ts';
+import { request } from '../../shared/messages.ts';
 import { local, type ListFilter } from '../../shared/storage.ts';
 import type { Note } from '../../shared/types.ts';
 
@@ -115,6 +130,8 @@ export function renderList(
   const thumbUrls = new Map<string, string>();
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   let queue: Promise<void> = Promise.resolve();
+  let undoNoteId: string | undefined;
+  let focusRowAfterUndo: string | undefined;
 
   const head = header({
     onSettings: handlers.onSettings,
@@ -142,7 +159,9 @@ export function renderList(
   list.className = 'notes';
   const empty = document.createElement('p');
   empty.className = 'empty';
-  root.replaceChildren(head.element, controls, results);
+  // Before the rows, so Tab reaches Undo after the filters and not after 100 rows.
+  const status = statusSlot();
+  root.replaceChildren(head.element, controls, status.element, results);
 
   const dropThumbsExcept = (keep: ReadonlyMap<string, unknown>): void => {
     for (const [id, url] of thumbUrls) {
@@ -166,8 +185,83 @@ export function renderList(
       });
   };
 
+  const moveNoteTo = async (
+    note: Note,
+    target: { notebookId: string } | { newNotebookName: string },
+    close: () => void,
+  ): Promise<string | undefined> => {
+    const reply = await request({ type: 'moveNote', noteId: note.id, ...target });
+    if (!reply.ok) return reply.error.message;
+    const name =
+      'newNotebookName' in target
+        ? target.newNotebookName
+        : (await listNotebooks()).find((notebook) => notebook.id === target.notebookId)?.name;
+    status.show(movedTo(name ?? text.inboxName), { ms: UNDO_DELETE_MS });
+    close();
+    return undefined;
+  };
+
+  // The picker takes the popup's place until it is picked or dismissed; the list keeps updating.
+  const openMove = (note: Note): void => {
+    const saved = Array.from(root.childNodes);
+    const scrollTop = results.scrollTop;
+    const close = (): void => {
+      root.replaceChildren(...saved);
+      results.scrollTop = scrollTop;
+      const button = rows.get(note.id)?.li.querySelector<HTMLElement>('.move-button');
+      (button ?? search).focus({ preventScroll: true });
+    };
+    const picker = notebookPicker({
+      mode: 'move',
+      current: note.notebookId,
+      onPick: (notebookId) => moveNoteTo(note, { notebookId }, close),
+      onCreate: (name) => moveNoteTo(note, { newNotebookName: name }, close),
+      onExit: close,
+    });
+    root.replaceChildren(picker.element);
+    picker.focus();
+  };
+
+  const deleteRow = async (note: Note): Promise<void> => {
+    const reply = await request({ type: 'deleteNote', noteId: note.id });
+    if (!reply.ok) return status.show(reply.error.message, { ms: UNDO_DELETE_MS });
+    undoNoteId = note.id;
+    status.show(note.sync === 'synced' ? text.deletedStillInDocs : text.deleted, {
+      ms: UNDO_DELETE_MS,
+      action: {
+        label: text.undo,
+        run: async () => {
+          const undone = await request({ type: 'undoDelete', noteId: note.id });
+          return undone.ok ? undefined : undone.error.message;
+        },
+      },
+      onClear: ({ reason, hadFocus }) => {
+        undoNoteId = undefined;
+        if (disposed || !hadFocus) return;
+        // After Undo the row is back once the broadcast is read; until then the search box holds focus.
+        search.focus({ preventScroll: true });
+        if (reason !== 'done') return;
+        focusRowAfterUndo = note.id;
+        // The restored row may already be drawn if its broadcast beat the reply.
+        if (rows.has(note.id)) focusRestoredRow();
+      },
+    });
+    status.focusAction();
+  };
+
+  // A note deleted mid-sync can still turn synced while Undo is on screen (M-26).
+  const syncUndoText = async (): Promise<void> => {
+    if (undoNoteId === undefined) return;
+    const deleted = await getNote(undoNoteId);
+    if (deleted?.deletedAt !== undefined && deleted.sync === 'synced') {
+      status.setMessage(text.deletedStillInDocs);
+    }
+  };
+
+  const rowActions: RowActions = { onMove: openMove, onDelete: deleteRow };
+
   const buildRow = (note: Note, now: number): HTMLLIElement => {
-    const li = noteRow(note, now);
+    const li = noteRow(note, now, rowActions);
     const image = li.querySelector('img');
     if (image) {
       const url = thumbUrls.get(note.id);
@@ -194,6 +288,15 @@ export function renderList(
       const rebuilt = rows.get(noteId)?.li.querySelectorAll<HTMLElement>('a, button')[controlIndex];
       (rebuilt ?? search).focus({ preventScroll: true });
     };
+  };
+
+  // One-shot: only the first redraw after Undo may move focus, and only off the search box.
+  const focusRestoredRow = (): void => {
+    const id = focusRowAfterUndo;
+    if (id === undefined) return;
+    focusRowAfterUndo = undefined;
+    if (document.activeElement !== search) return;
+    rows.get(id)?.li.querySelector<HTMLElement>('.delete-button')?.focus({ preventScroll: true });
   };
 
   // Keeps rows whose data is unchanged, so their thumbnails and the scroll position survive.
@@ -224,6 +327,7 @@ export function renderList(
     list.replaceChildren(...Array.from(next.values(), (row) => row.li));
     if (list.parentNode !== results) results.replaceChildren(list);
     restoreFocus();
+    focusRestoredRow();
     results.scrollTop = resetScroll ? 0 : scrollTop;
   };
 
@@ -248,6 +352,7 @@ export function renderList(
     }
     active = await readActive();
     await readChanged(changed);
+    await syncUndoText();
     if (disposed) return;
     loaded = true;
     activeOption.textContent = showing(active.name);
@@ -301,6 +406,7 @@ export function renderList(
     refresh,
     dispose: () => {
       disposed = true;
+      status.clear();
       clearTimeout(searchTimer);
       dropThumbsExcept(new Map());
     },
