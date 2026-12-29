@@ -90,7 +90,7 @@ Source IDs in brackets (FR-n, NFR-n, D-n, P-n) are labels from the original requ
 
 **Export and backup**
 - M-34 Export one notebook or all notebooks as one zip download containing a Markdown file and the images. Notes are grouped by notebook, then by source page, in time order, with each page's title, address and date. The Markdown shows the images by linking to them inside the zip, so they appear once it's unzipped. One zip means one download, with no "Save as" prompt per file even when Chrome's "Ask where to save" is on [FR-24, FR-25, D-10].
-- M-35 When Google isn't connected, show "Last backup: N days ago" (or "Never") with **Export now**, highlighted after 7 days. Only an all-notebooks export resets it, so exporting one small notebook doesn't silence the reminder [FR-26, D-8, D-27].
+- M-35 Settings always shows "Last backup: N days ago" (or "Never") with **Export now**. While Google isn't connected, the note list also shows this reminder as a banner, highlighted after 7 days or when it says "Never". Only an all-notebooks export resets it, so exporting one small notebook doesn't silence the reminder [FR-26, D-8, D-27].
 
 **Google Docs sync**
 - M-36 Connect with the Google account Chrome is signed into, asking for access only to files the add-on creates [FR-29].

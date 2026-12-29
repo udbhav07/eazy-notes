@@ -580,13 +580,13 @@ Goal: a one-zip export with the backup reminder, and a welcome page that teaches
 - PRD: M-34, M-35
 - Architecture refs: §6.3 "Export", §5.3 `lastExportAt`, §15.2 backup reminder
 - Role: full-stack
-- Depends on: T-6.1, T-7.9, T-4.5
+- Depends on: T-6.1, T-7.9, T-7.12, T-4.5
 - Parallel-safe with: T-8.2
-- Files owned: `package.json` (adds fflate), `src/offscreen/export.ts`, `src/offscreen/main.ts` (route `buildExport`/`revoke`), `src/sw/offscreenHost.ts` (export + download), `src/popup/components/exportSection.ts`, `test/unit/offscreen/export.test.ts`, `test/e2e/export.spec.ts`
+- Files owned: `package.json` (adds fflate), `src/offscreen/export.ts`, `src/offscreen/main.ts` (route `buildExport`/`revoke`), `src/sw/offscreenHost.ts` (export + download), `src/popup/components/exportSection.ts`, `test/unit/offscreen/export.test.ts`, `test/e2e/export.spec.ts`, `src/shared/messages.ts`, `src/shared/storage.ts` (`pendingExports`), `src/popup/popup.html`, `src/popup/views/list.ts`, `test/unit/offscreen/exportLifecycle.test.ts`, `test/unit/sw/exportHost.test.ts`, `test/unit/popup/exportSection.test.ts`, `test/unit/popup/list.test.ts`, `test/unit/shared/storage.test.ts`, `test/e2e/sync-status.spec.ts`
 - Steps:
   1. Markdown builder: grouped by notebook, then source page, in time order, with title, address and date per page. A note's stored `markdown` is used as-is when present; otherwise its plain text is Markdown-escaped. Only http/https links are kept. Images go in `images/<note-id>.png`, linked from `notes.md` by relative path.
   2. Store-only zip with fflate, blob URL, `downloads.download` to `eazy-notes/eazy-notes-<name>-YYYY-MM-DD.zip` (`<name>` made safe per Architecture §6.3 "Export"). The offscreen document stays open until the SW reports the download finished; revoke on `downloads.onChanged` complete or interrupted. Set `lastExportAt` only for all-notebooks exports.
-  3. Export section: one/all notebooks, plus "Last backup: N days ago / Never" with **Export now**, highlighted after 7 days and shown when Google isn't connected.
+  3. Export section: one/all notebooks, plus "Last backup: N days ago / Never" with **Export now**, always shown in Settings. `list.ts` shows the same reminder as a banner while Google isn't connected, highlighted after 7 days or when Never (M-35). Keep each pending download in the session key `pendingExports` (§5.4) so `downloads.onChanged` still finishes it after an SW restart; build the zip with fflate's streaming `Zip` (§6.3).
   4. E2E: unzip and check `notes.md` and every image.
 - Done when: required commands pass, including e2e. The `fflate` code is not in `sw.js` (budget holds). The blob URL is revoked on both complete and interrupted downloads, and the offscreen document is not idle-closed mid-export.
 - Commit point: one commit.
@@ -617,7 +617,7 @@ Goal: the speed, accessibility, durability and privacy targets are proven by tes
 - Role: tests
 - Depends on: M8 complete, T-4.3 (`@axe-core/playwright` already installed)
 - Parallel-safe with: T-9.2, T-9.3
-- Files owned: `test/e2e/perf.spec.ts`, `test/e2e/a11y.spec.ts`, `test/fixtures/seed.ts`
+- Files owned: `test/e2e/perf.spec.ts`, `test/e2e/a11y.spec.ts`, `test/fixtures/seed.ts`, `test/e2e/fixtures.ts` (adds the opt-in `grantClipboardRead` option, perf only, so the fallback save can be timed), `playwright.config.ts` (a separate `perf` project that runs after the other specs, one worker; §15.3)
 - Steps:
   1. Save latency, cold and warm: < 200 ms normal, < 300 ms fallback; the note shows in an open popup within 200 ms (PRD Key rules: Speed).
   2. Popup opens < 300 ms with 5,000 text notes and 500 images seeded.
@@ -632,11 +632,11 @@ Goal: the speed, accessibility, durability and privacy targets are proven by tes
 - Role: data + tests
 - Depends on: M8 complete
 - Parallel-safe with: T-9.1, T-9.3
-- Files owned: `test/fixtures/db-v1.json`, `test/integration/migrations.test.ts`, `test/unit/bundle-hosts.test.ts`, `src/sw/install.ts` (`settingsVersion` migration on update)
+- Files owned: `test/fixtures/db-v1.json`, `test/integration/migrations.test.ts`, `test/unit/bundle-hosts.test.ts`, `src/sw/install.ts` (`settingsVersion` migration), `test/unit/sw/install.test.ts`
 - Steps:
   1. Migration harness that loads a previous-version fixture and migrates it. The v1 fixture is the baseline for the next release.
-  2. `settingsVersion` handling on `onInstalled(update)`.
-  3. Bundle scan test: the only hostnames are Google API/OAuth ones plus `PRIVACY_POLICY_URL`/`SUPPORT_URL`.
+  2. `settingsVersion` handling on every `onInstalled` reason, before the other install jobs (§5.6).
+  3. Bundle scan test: scan scheme URLs and bare domains against the allowlist in Architecture §13 Privacy.
 - Done when: required commands pass, and the tests fail if an unknown hostname is added to a bundle.
 - Commit point: one commit.
 
@@ -654,11 +654,25 @@ Goal: the speed, accessibility, durability and privacy targets are proven by tes
 - Done when: the workflow runs green, the page is reachable, and a store build includes the URL.
 - Commit point: one commit.
 
+### T-9.5 — Fast popup open with many notes
+- PRD: Key rules (Speed); NFR-6
+- Architecture refs: §13 Popup speed, §15.3
+- Role: frontend
+- Depends on: T-9.1
+- Parallel-safe with: T-9.2, T-9.3
+- Files owned: `src/popup/views/list.ts`, `src/shared/db.ts` (a first-page read helper), `test/unit/popup/list.test.ts`, `test/unit/shared/db.test.ts`, `test/e2e/perf.spec.ts` (removes the `test.fail()` marker on the popup-open test)
+- Steps:
+  1. Add a `db.ts` helper that reads the first `PAGE_SIZE` notes from a reverse `byCreated` / `byNotebookCreated` cursor.
+  2. In `list.ts`, render that first page at once, then load the remaining notes in the background for search, filters and counts.
+  3. Remove the `test.fail()` marker from the popup-open perf test.
+- Done when: required commands pass, including e2e; the popup-open perf test meets 300 ms with its `test.fail()` marker removed; and search, filters and counts still cover all notes.
+- Commit point: one commit.
+
 ### T-9.4 — Store package and listing (human-in-the-loop)
 - PRD: M-50, M-51; Done means (live on the Web Store after brand verification)
 - Architecture refs: §9.4, §12.3, §18 R-14, R-19
 - Role: lead
-- Depends on: T-9.1, T-9.2, T-9.3, T-7.10 (placeholder icons)
+- Depends on: T-9.1, T-9.2, T-9.3, T-9.5, T-7.10 (placeholder icons)
 - Parallel-safe with: none
 - Files owned: `scripts/zip.ts`, `package.json` (`release` script), `src/icons/icon-{16,32,48,128}.png` (final artwork)
 - Steps:
@@ -742,7 +756,7 @@ Goal: the speed, accessibility, durability and privacy targets are proven by tes
 | T-7.6 | The runner is the most complex code: ordering, limits, kills, lost replies, conflicts. | Pure classifier (T-7.2) and builders (T-7.3) first, a full Google fake (T-7.1) before the runner, split into two commits, and §15.2 tests written first. |
 | T-7.8 | Named ranges may not survive edits (R-6). | Spike result decides. The fallback is that moves only append. |
 | T-3.6, T-9.1 | A cold SW start may break the 200 ms budget (R-9). | Measure in T-2.2. Keep Turndown/fflate out of `sw.js` (budgets enforced from T-1.1). Re-measure in T-9.1. |
-| T-4.1, T-9.1 | Popup < 300 ms with 5,000 notes + 500 images. | Separate image stores (T-3.2), 100-row paging and lazy thumbnails (T-4.1, T-5.2). Measure with a seeded fixture. |
+| T-4.1, T-9.1, T-9.5 | Popup < 300 ms with 5,000 notes + 500 images. | Separate image stores (T-3.2), 100-row paging and lazy thumbnails (T-4.1, T-5.2). Measure with a seeded fixture. |
 | T-7.1 | The fake may drift from real Google behaviour (R-15). | Base the fake on spike observations (T-2.3). Run the §15.4 real-account checklist in T-9.4. |
 | T-2.1, T-9.3, T-9.4 | Human setup and Google brand verification can stall the release (R-14). | Ping early (T-2.1 runs alongside M3). Start brand verification as soon as the privacy page is live. |
 | Shared files | Parallel agents may collide on routers, listeners, views and settings. | T-3.1, T-3.4, T-4.1 and T-4.5 create every shared entry point and stub up front. Later tasks only fill in their own files. |
