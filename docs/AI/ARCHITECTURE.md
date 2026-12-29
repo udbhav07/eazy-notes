@@ -107,7 +107,7 @@ Pin every package to an exact version in `package.json` (no `^`/`~`); commit `pa
 | Node | Current Active LTS, pinned in `.nvmrc` | — | Build/test toolchain only; nothing runs on Node in production. |
 | CI | GitHub Actions: `npm ci` → `check` → `test` → `e2e` → `build` | — | The repo and support channel (M-51) are on GitHub already. |
 | Hosting (extension) | Chrome Web Store, manual upload of `dist/store.zip` | — | The only distribution channel in scope (M-50). |
-| Hosting (privacy policy) | GitHub Pages from `site/` in this repo | — | Free, verifiable in Search Console (M-49). URL like `<you>.github.io/eazy-notes`. |
+| Hosting (privacy policy) | Cloudflare Workers static assets from `site/` (plain HTML, `wrangler.jsonc` at the root), built by Cloudflare on push to `main` | — | Free, on the developer's own domain: `https://eazy-notes.udbhavsai.com/` and `/privacy`; `udbhavsai.com` verified in Search Console as a Domain property (M-49). |
 | File storage | Local: IndexedDB Blobs. Remote: the user's Drive (temporary screenshot copies only) | — | No storage service of our own (NFR-4). |
 | Email | None | — | No accounts and no server; GitHub issues is the support channel (D-29): public, exposes no personal inbox, and pasted debug info (M-52) goes straight in. |
 
@@ -193,7 +193,7 @@ eazy-notes/
 │   ├── e2e/                     Playwright specs + local fixture pages
 │   ├── fakes/googleFake.ts      in-memory Drive + Docs
 │   └── fixtures/                previous-version DB snapshots, HTML selections, images
-├── site/                        privacy policy (GitHub Pages)
+├── site/                        home page + privacy policy (plain HTML, served by Cloudflare)
 ├── scripts/                     build.ts (bundles, manifests, icon copy, budgets), zip.ts (store package)
 ├── .github/workflows/ci.yml
 ├── .nvmrc  package.json  package-lock.json  tsconfig.json  eslint.config.js  .prettierrc
@@ -972,7 +972,7 @@ The extension has no runtime config and no `.env` at runtime. Values are injecte
 1. `npm run release` → `check` + `test` + `build` (store target) → `dist/store.zip`.
 2. Load `dist/store/` unpacked and run the manual checklist (§15.4) plus the update-from-previous-version check with real data (NFR-13).
 3. Upload `store.zip` in the Web Store dashboard; permission reasons and data-use form must match `site/privacy.md` (M-49, M-50).
-4. Privacy policy deploys automatically from `site/` via GitHub Pages on push to `main`.
+4. The home page and privacy policy deploy automatically from `site/` via Cloudflare (Workers Builds, `npx wrangler deploy`) on push to `main`.
 
 **One-time setup** (prerequisite, not part of the build): Web Store developer account and draft item (gives the permanent ID); Google Cloud project with Docs + Drive APIs, consent screen with `drive.file`, "In production" (in Testing only 100 listed users can sign in and they are signed out every 7 days), brand verification; Chrome-extension OAuth client with the extension ID; privacy-policy domain verified in Search Console (needed for the consent screen's homepage and privacy links); if Google won't accept the `github.io` domain, buy a cheap custom domain (~$10/yr).
 
@@ -1207,7 +1207,7 @@ Prototype items are R-1…R-25 below; T-2.2 and T-2.3 run them. Every fallback i
 | M-46 | Classifier recreate class, `notices` | |
 | M-47 | `buildAppend` size check, `notices` | Characters only (R-12) |
 | M-48 | `welcome/` (three steps; reuses `googleSection`, `fallbackSwitch`), `onInstalled` | |
-| M-49 | `site/` privacy policy on GitHub Pages | |
+| M-49 | `site/` privacy policy, served by Cloudflare at `eazy-notes.udbhavsai.com` | |
 | M-50 | Store listing (outside the codebase), §9.4 permission reasons, manifest snapshot test | |
 | M-51 | `SUPPORT_URL` in Settings and listing | |
 | M-52 | `getDebugInfo`, `errorLog` | |

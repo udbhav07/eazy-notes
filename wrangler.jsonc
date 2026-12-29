@@ -1,0 +1,6 @@
+// Cloudflare Workers static site: serves site/ at eazy-notes.udbhavsai.com (privacy policy, M-49).
+{
+  "name": "eazy-notes",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./site" }
+}
