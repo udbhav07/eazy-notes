@@ -3,19 +3,15 @@
 Live status log. Read this first. Only the lead edits this file; teammates report to the lead and never write here (see `CLAUDE.md` § Team). The lead updates it after every committed task, blocker and decision, and commits it together with the next task commit. Requirements and design stay in [PRD.md](PRD.md) and [ARCHITECTURE.md](ARCHITECTURE.md); refer to them by ID here.
 
 ## Current status
-- Milestone: 7 — Google Docs sync (complete; waiting for the user's review)
+- Milestone: 8 — Export and first run (in progress; M7 reviewed and approved by the user 2026-12-29, who asked to build M8 and M9 in parallel where possible)
 - Last updated: 2026-12-29
-- Summary: M7 is done. All twelve tasks are committed (T-7.11 and T-7.12 were added at the user's request during the M7 review), and M8 starts after the user's review.
-  - Saved notes and screenshots sync to one Google Doc per notebook, in order, one at a time. Screenshots go through a temporary link-shared Drive copy that is always deleted.
-  - Moves remove the old copy only if the user didn't change it; renames follow the notebook.
-  - The popup header shows the connection and sync state with Connect, Retry now or Reconnect, a Retry button on each failed note, and one-time banners.
-  - Final failures and Drive-full raise a Chrome notification plus the "!" badge. Placeholder icons ship in `src/icons/`.
-  - Saves made while offline or not connected now say so in the toast; while not connected with notes waiting, a '!' stays on the icon and the popup shows a Connect banner.
-  - Verified against the Google fake only. A real Google account check is pending (Next up 1).
+- Summary: M7 is done, with 12 tasks pushed to origin. M8 has started: T-8.1 and T-8.2 are running, and T-9.3 (no code dependencies) runs alongside them.
 
 ## Active work
 | Task ID | Owner (agent name) | Started | Notes |
 |---|---|---|---|
+| T-8.1 | fs-8-1 | 2026-12-29 | Export and backup reminder |
+| T-8.2 | fd-8-2 | 2026-12-29 | Welcome page |
 
 ## Task board
 
@@ -64,7 +60,7 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 - [x] T-7.9 — Sync status in the popup (commit: fa0bfe3)
 - [x] T-7.10 — Sync alerts and debug info (commit: 241135d)
 - [x] T-7.11 — Offline and not-connected save toast (commit: db5921c)
-- [x] T-7.12 — Not-connected badge and banner (commit: see next entry)
+- [x] T-7.12 — Not-connected badge and banner (commit: db9debf)
 
 ### M8 — Export and first run
 - [ ] T-8.1 — Export and backup reminder
@@ -73,7 +69,7 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 ### M9 — Hardening and release
 - [ ] T-9.1 — Speed and accessibility checks
 - [ ] T-9.2 — Upgrade and privacy guards
-- [ ] T-9.3 — Privacy policy site
+- [x] T-9.3 — Privacy policy site (commit: see next entry)
 - [ ] T-9.4 — Store package and listing (human-in-the-loop)
 
 Legend: `[ ]` to do · `[~]` in progress (see Active work) · `[!]` blocked, see Blockers · `[x]` reviewed and committed to `main` by the lead, with every required command passing (commit: <short hash>)
@@ -172,14 +168,7 @@ Anything built differently from PRD.md or ARCHITECTURE.md, and why. Each one nee
 | 2026-12-29 | Not-connected warning (Google `status` is 'disconnected' or 'reconnect'). (1) The save toast reads 'Added to queue, Please connect with google drive for saving to <notebook> notes', using the same no-'notes notes' rule and the same preview and alert-line rules as M-22. When the user is both not connected and offline, this wording wins over the offline one. (2) The toolbar icon shows a '!' while not connected and at least 1 note is waiting. Opening the popup doesn't clear it; it clears once Google is connected or nothing is waiting. (3) The popup list shows a warning banner in that state, 'Please connect your Google account. N notes are waiting to be saved to Google Docs.', with **Connect**. It can't be dismissed and goes away when connected. | PRD M-22, M-29, M-53 (badge); ARCHITECTURE §6.1, §11, §14 | User request after the M7 review: after Disconnect, 'Added to notes' looked wrong, and nothing outside the popup showed that notes weren't reaching Docs. | Yes, user 2026-12-29 | PRD M-22, M-29, M-53, Q-12, Done means; ARCHITECTURE §6.1, §6.3, §7.3, §11, §14; IMPLEMENTATION-PLAN T-7.11, T-7.12 (2026-12-29) |
 
 ## Next up
-1. The user reviews M7. Checks with a real Google account, in Chrome with the dev build:
-   - Connect from Settings, save 2 text notes and 1 screenshot, and check they appear in order in the notebook's Doc. The screenshot must not remain in Drive's `screenshots` folder.
-   - Type text right after a synced note in the Doc, move that note to another notebook, and check the old copy and your text stay.
-   - Rename a notebook and check its Doc is renamed.
-   - Turn off Wi-Fi, save a note ("Offline · 1 waiting"), turn Wi-Fi on, and check it syncs at once while the popup is open, or within about a minute otherwise.
-   - Delete the Doc in Drive, save a note, and check a new Doc and the "Doc was deleted" banner.
-   - Disconnect and check the header shows "Not connected" with Connect. Check that sync notifications show the placeholder icon.
-   M8 starts after the user's approval.
+1. After M8: T-9.1 and T-9.2 in parallel (T-9.2 shares `src/sw/install.ts` with T-8.2, so it starts after T-8.2 is committed). Then T-9.4 (human-in-the-loop). The M7 real-Google-account checks are still open for the user.
 2. Manual check for the M5 review: screenshot crop at 125/150/200% display scaling (§13, §15.4); e2e covers page zoom only.
 3. Known small gaps, not blocking: on a Chrome network-error page under an http URL the switcher hotkey does nothing (no "!"); if the last visible row leaves the list while focused, focus drops to <body>; in-page switcher name errors show as a toast, not inline; screenshot's silent cancel on navigation relies on Chrome's error wording (a change shows "!" instead; safe direction); a forced SW stop while the in-page switcher is open loses the pick (accepted).
 4. E2E is load-sensitive when several agents run full suites at once: teammates run only their own specs, and the lead runs the full suite.
