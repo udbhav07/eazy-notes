@@ -4,39 +4,42 @@ A Chrome extension that saves what you highlight on any web page to the right Go
 
 Saving a useful snippet today means copy, switch to a Google Doc, find the right one, paste and switch back. eazy-notes cuts that to one shortcut. Notes are sorted into topic **notebooks**, and each notebook is copied into its own plain Google Doc in your Google Drive, so you can read your notes anywhere, including on your phone.
 
-## What it will do (v1)
+## What it does
 
-- **Save text:** select text and press `Ctrl+Shift+X` (`⌘+Shift+X` on Mac), or right-click → *Save to eazy-notes*. Formatting is kept where the page allows.
+- **Save text:** select text and press `Ctrl+Shift+X` (`⌘+Shift+X` on Mac), or right-click → *Save to eazy-notes* → pick any notebook. Formatting is kept where the page allows, with the page title and link.
 - **Save a screenshot:** press `Ctrl+Shift+S` and drag a box around part of the page.
-- **Notebooks:** pick the active notebook once per reading session with the quick switcher (`Ctrl+Shift+Y`). Move, rename and delete notes and notebooks in the popup.
-- **Google Docs sync:** every notebook is appended to its own Google Doc, in order, with offline catch-up and retry.
-- **Works where pages fight back:** Google Docs, PDFs and embedded frames, through a clipboard fallback.
-- **Export:** download everything as a zip of Markdown and images.
+- **Notebooks:** switch the current notebook with the quick switcher (`Ctrl+Shift+Y`) or the popup's notebook bar, and create one with **+**. Search, filter, move, copy as Markdown and delete notes (with Undo).
+- **Google Docs sync (optional):** every notebook is appended to its own Google Doc, in order, with offline catch-up and retry. A switch pauses sync so notes stay on this computer only.
+- **Works where pages fight back:** Google Docs, PDFs and embedded frames, through an optional copy fallback. On pages Chrome blocks (its own pages, the Web Store), a notification says why nothing was saved.
+- **Downloads:** a local copy (zip of one Markdown file per notebook plus images) or a Google Docs copy (.docx), for one notebook or all.
+- **Remove safely:** Settings → Remove extension offers to download all notes first.
 
 ## Privacy
 
 - No eazy-notes servers, accounts, analytics or tracking.
-- Your notes go only to your own Google Drive, and only once you connect it.
+- Your notes go only to your own Google Drive, and only once you connect it. The `drive.file` permission lets the extension see only the files it created.
 - The extension can't access a website until you press a shortcut or right-click on it.
-- The clipboard is read only when you press the shortcut on a page that needs it.
+- The clipboard is read only when you press the shortcut on a page that needs it, and only if you turned the fallback on.
+
+Full policy: [eazy-notes.udbhavsai.com/privacy](https://eazy-notes.udbhavsai.com/privacy) (source in [site/](site/)).
 
 ## Status
 
-🚧 **In development.** The planning docs are done, and the build runs milestone by milestone.
+✅ **Built and in release.** All 9 milestones are done; the Chrome Web Store submission is in progress.
 
 | Milestone | Status |
 |---|---|
 | 1. Runnable skeleton | ✅ Done |
-| 2. Google setup and prototype spikes | ⏳ Next |
-| 3. Saving text | ⚪ Not started |
-| 4. Popup and notebooks | ⚪ Not started |
-| 5. Screenshots | ⚪ Not started |
-| 6. Copy fallback (Google Docs, PDFs) | ⚪ Not started |
-| 7. Google Docs sync | ⚪ Not started |
-| 8. Export and first run | ⚪ Not started |
-| 9. Hardening and Chrome Web Store release | ⚪ Not started |
+| 2. Google setup and prototype spikes | ✅ Done |
+| 3. Saving text | ✅ Done |
+| 4. Popup and notebooks | ✅ Done |
+| 5. Screenshots | ✅ Done |
+| 6. Copy fallback (Google Docs, PDFs) | ✅ Done |
+| 7. Google Docs sync | ✅ Done |
+| 8. Export and first run | ✅ Done |
+| 9. Hardening and Chrome Web Store release | ⏳ Store review |
 
-Live, task-level status is in [docs/AI/PROGRESS.md](docs/AI/PROGRESS.md).
+After v1 came a full UI redesign (dark theme, Drive sync card, downloads dialog, new welcome page). Live, task-level status, decisions and the to-do list are in [docs/AI/PROGRESS.md](docs/AI/PROGRESS.md).
 
 ## Run it locally
 
@@ -55,6 +58,11 @@ Then open `chrome://extensions`, turn on **Developer mode**, click **Load unpack
 | `npm run test` | Unit and integration tests (Vitest) |
 | `npm run e2e` | Build, then end-to-end tests in Chrome (Playwright) |
 | `npm run build` | Production build; fails if a bundle is too big |
+| `npm run release` | Checks, tests and the store build → `dist/store.zip` (needs `.env.local`) |
+
+**Release build.** `npm run release` reads `OAUTH_CLIENT_ID`, `PRIVACY_POLICY_URL` and `SUPPORT_URL` from `.env.local` (git-ignored) and writes `dist/store.zip`, the only file to upload to the Web Store. The dev build in `dist/dev/` carries a `key` and source maps, so never upload it.
+
+**Website.** [site/](site/) is plain HTML (home page and privacy policy), deployed by Cloudflare with [wrangler.jsonc](wrangler.jsonc) on every push to `main`.
 
 ## How it's being built: vibe-coding with a Claude Code agent team
 
@@ -79,7 +87,7 @@ I design the product and the process; a team of Claude Code agents writes the co
 | `frontend-dev` | Popup, toast, screenshot overlay and other screens, with accessibility built in |
 | `fullstack-dev` | Features that span the background worker, page scripts and popup |
 | `platform-dev` | Toolchain, build, CI and Chrome platform APIs; runs page-side spikes |
-| `release-dev` | Privacy policy site and release documents |
+| `release-dev` | Website (home page and privacy policy) and release documents |
 | `test-writer` | Writes and fixes tests; runs speed and accessibility checks |
 | `reviewer` | Read-only check of every task against the specs and coding rules |
 | `docs-keeper` | Carries build decisions into the specs and keeps all docs consistent |
@@ -90,6 +98,6 @@ I design the product and the process; a team of Claude Code agents writes the co
 |---|---|
 | [PRD.md](docs/AI/PRD.md) | What the product does and doesn't do, in plain language |
 | [ARCHITECTURE.md](docs/AI/ARCHITECTURE.md) | How it's built: stack, data, flows, errors, risks, and why |
-| [IMPLEMENTATION-PLAN.md](docs/AI/IMPLEMENTATION-PLAN.md) | 46 tasks in 9 milestones, each with its owned files, dependencies and "done when" |
+| [IMPLEMENTATION-PLAN.md](docs/AI/IMPLEMENTATION-PLAN.md) | The tasks in 9 milestones, each with its owned files, dependencies and "done when" |
 | [PROGRESS.md](docs/AI/PROGRESS.md) | Live task board, decisions, deviations, blockers and spike results |
 | [CLAUDE.md](CLAUDE.md) | Working rules every agent follows: commands, code layout, team roles, commits |
