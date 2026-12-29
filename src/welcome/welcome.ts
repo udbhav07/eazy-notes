@@ -1,5 +1,6 @@
 import { fallbackSwitch } from '../popup/components/fallbackSwitch.ts';
 import { googleSection } from '../popup/components/googleSection.ts';
+import { DEVELOPER_URL } from '../shared/constants.ts';
 import { shortcutText, text, type Platform } from '../shared/copy.ts';
 
 declare const __SUPPORT_URL__: string;
@@ -42,10 +43,38 @@ async function readPlatform(): Promise<Platform> {
   }
 }
 
+/** The save shortcut as big key caps: "Ctrl" "Shift" "X", or "⌘" "⇧" "X" on a Mac. */
+function renderSaveKeys(shortcut: string, platform: Platform): void {
+  const keys =
+    shortcut === ''
+      ? [text.shortcutNotSet]
+      : platform === 'mac'
+        ? [...shortcutText(shortcut, platform)]
+        : shortcut.split('+');
+  const nodes: Node[] = [];
+  keys.forEach((key, index) => {
+    if (index > 0 && platform !== 'mac') {
+      const plus = document.createElement('span');
+      plus.className = 'plus';
+      plus.setAttribute('aria-hidden', 'true');
+      plus.textContent = '+';
+      nodes.push(plus);
+    }
+    const cap = document.createElement('kbd');
+    cap.textContent = key;
+    nodes.push(cap);
+  });
+  byId('save-keys').replaceChildren(...nodes);
+}
+
 /** The three shortcuts with their actual keys; true when one that ships with a key lost it. */
 async function renderShortcuts(): Promise<boolean> {
   const [commands, platform] = await Promise.all([chrome.commands.getAll(), readPlatform()]);
   const declared = chrome.runtime.getManifest().commands ?? {};
+  renderSaveKeys(
+    commands.find((command) => command.name === 'save-selection')?.shortcut ?? '',
+    platform,
+  );
   let anyTaken = false;
   const rows = commands
     .filter((command) => command.name !== undefined && command.name in COMMAND_LABELS)
@@ -72,24 +101,37 @@ async function renderShortcuts(): Promise<boolean> {
 
 async function showPinHint(): Promise<void> {
   const settings = await chrome.action.getUserSettings();
-  if (!settings.isOnToolbar) {
-    const hint = setText('pin', text.pinHint);
-    hint.hidden = false;
-  }
+  const hint = setText(
+    settings.isOnToolbar ? 'pin-done' : 'pin',
+    settings.isOnToolbar ? text.pinDone : text.pinHint,
+  );
+  hint.hidden = false;
 }
 
 function logFailure(what: string): (error: unknown) => void {
   return (error) => console.error(`[welcome] ${what} failed`, error);
 }
 
-setText('title', text.appName);
+setText('title', text.welcomeTitle);
+setText('tagline', text.welcomeTagline);
+setText('ready', `✓ ${text.welcomeReady}`);
+setText('pin-heading', text.stepPin);
+setText('menu-name', text.appName);
+setText('save-heading', text.stepSave);
+setText('save-how', text.saveHow);
+setText('save-more', text.saveMore);
+setText('google-heading', text.stepGoogle);
+setText('optional', text.optional);
+setText('google-how', text.googleHow);
+setText('google-skip', text.googleSkip);
 setText('shortcuts-heading', text.sectionShortcuts);
 setText('notebooks-heading', text.sectionNotebooks);
 setText('notebooks', text.welcomeNotebooks);
-setText('google-heading', text.sectionGoogle);
 setText('fallback-heading', text.sectionCopyFallback);
-setText('about-heading', text.sectionAbout);
+setText('about-heading', text.sectionBackup);
 setText('uninstall', text.uninstallWarning);
+const developer = externalLink(text.creditName, DEVELOPER_URL);
+byId('credit').append(`${text.credit} `, developer);
 byId('google').append(googleSection());
 byId('fallback').append(fallbackSwitch());
 

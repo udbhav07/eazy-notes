@@ -7,7 +7,7 @@ import { AppError } from '../shared/errors.ts';
 import { local, session } from '../shared/storage.ts';
 import { flashBadge } from './badge.ts';
 import { restricted } from './restricted.ts';
-import { SAVE_MENU_ID } from './install.ts';
+import { menuNotebookId, SAVE_MENU_ID } from './menu.ts';
 import { createNotebook, setActive } from './notebooks.ts';
 import { saveFromMenu, saveSelection } from './save.ts';
 import { takeScreenshot } from './screenshot.ts';
@@ -137,12 +137,15 @@ export function onCommand(command: string, tab: chrome.tabs.Tab | undefined): Pr
   }
 }
 
-/** Routes a click on the "Save to eazy-notes" menu item (M-02). */
+/** Routes a click on "Save to eazy-notes", or on one of its "▸ <notebook>" items (M-02). */
 export function onMenuClicked(
   info: chrome.contextMenus.OnClickData,
   tab: chrome.tabs.Tab | undefined,
 ): Promise<void> {
-  return info.menuItemId === SAVE_MENU_ID && tab ? saveFromMenu(info, tab) : Promise.resolve();
+  if (!tab) return Promise.resolve();
+  if (info.menuItemId === SAVE_MENU_ID) return saveFromMenu(info, tab);
+  const notebookId = menuNotebookId(info.menuItemId);
+  return notebookId === undefined ? Promise.resolve() : saveFromMenu(info, tab, notebookId);
 }
 
 /** Routes alarms: `sync` fires at the next backoff time (§6.3). */

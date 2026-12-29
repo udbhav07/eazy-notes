@@ -21,9 +21,9 @@ import {
   sweep,
   undoDelete,
 } from './notebooks.ts';
-import { exportNotes } from './offscreenHost.ts';
+import { exportDocs, exportNotes } from './offscreenHost.ts';
 import { dismissNotice } from './sync/ops.ts';
-import { kick, retryNote, retryNow } from './sync/runner.ts';
+import { kick, retryNote, retryNow, setDriveSync } from './sync/runner.ts';
 
 type Handlers = {
   readonly [K in MessageType]: (message: Extract<Message, { type: K }>) => Promise<ReplyData[K]>;
@@ -68,7 +68,9 @@ const handlers: Handlers = {
   },
   connectGoogle: () => connectGoogle(),
   disconnectGoogle: () => disconnectGoogle(),
-  export: (m) => exportNotes(m.notebookId),
+  export: (m) => exportNotes(m.notebookId, m.uninstall ?? false),
+  exportDocs: (m) => exportDocs(m.notebookId),
+  setDriveSync: (m) => setDriveSync(m.on),
   getDebugInfo: () => getDebugInfo(),
   refreshBadge: () => refreshNotConnectedBadge(),
 };

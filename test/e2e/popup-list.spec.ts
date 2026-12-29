@@ -89,10 +89,21 @@ test('lists the active notebook newest first with sync labels and counts', async
   const rows = page.locator('.note .snippet');
   await expect(rows).toHaveText(['Alpha snippet', 'Gamma note']);
   await expect(page.getByText('Synced', { exact: true })).toBeVisible();
-  await expect(page.getByText('Sync failed: The Doc is too big. Retry')).toBeVisible();
+  await expect(
+    page.getByText(
+      "Sync failed: The Doc reached Google's size limit. Move this note to a new notebook.",
+    ),
+  ).toBeVisible();
   await expect(page.locator('.status-line')).toHaveText(
-    "Inbox · Not connected · 1 will sync when you connect · 1 didn't sync",
+    "Not connected · 1 note waiting · 1 didn't sync",
   );
+  await expect(page.locator('.history-head')).toHaveText('History2 notes');
+  await expect(page.getByLabel('Filter notes').locator('option')).toHaveText([
+    'All notebooks (3)',
+    'Not synced (2)',
+    'Inbox (2)',
+    'React (1)',
+  ]);
   await expect(page.getByRole('link', { name: 'Title a' })).toHaveAttribute(
     'href',
     'https://example.com/a',
@@ -117,15 +128,19 @@ test('searches without regard to case and filters; the filter is remembered', as
 
   await page.getByLabel('Filter notes').selectOption('active');
   await page.getByRole('button', { name: "1 didn't sync" }).click();
-  await expect(page.locator('.note .snippet')).toHaveText(['Gamma note']);
-  await expect(page.getByLabel('Filter notes')).toHaveValue('failed');
+  await expect(page.locator('.note .snippet')).toHaveText(['Hooks note', 'Gamma note']);
+  await expect(page.getByLabel('Filter notes')).toHaveValue('unsynced');
+
+  await page.getByLabel('Filter notes').selectOption('nb:react');
+  await expect(page.locator('.note .snippet')).toHaveText(['Hooks note']);
+  await expect(page.getByRole('button', { name: 'Download React notebook' })).toBeVisible();
 
   const worker = context.serviceWorkers()[0];
   await expect
     .poll(() => worker?.evaluate(() => chrome.storage.local.get('listFilter')))
-    .toEqual({ listFilter: 'failed' });
+    .toEqual({ listFilter: 'nb:react' });
   await page.reload();
-  await expect(page.getByLabel('Filter notes')).toHaveValue('failed');
+  await expect(page.getByLabel('Filter notes')).toHaveValue('nb:react');
 });
 
 test('shows the empty states', async ({ context, extensionId }) => {
@@ -145,7 +160,10 @@ test('updates the open popup after a save', async ({ context, extensionId }) => 
   });
   await expect(page.locator('.note .snippet').first()).toHaveText('Fresh note');
   await expect(page.locator('.status-line')).toHaveText(
-    "Inbox · Not connected · 2 will sync when you connect · 1 didn't sync",
+    "Not connected · 2 notes waiting · 1 didn't sync",
+  );
+  await expect(page.getByLabel('Filter notes').locator('option').nth(1)).toHaveText(
+    'Not synced (3)',
   );
 });
 
@@ -153,7 +171,7 @@ test('renders 100 rows first and more on scroll', async ({ context, extensionId 
   const many = Array.from({ length: 250 }, (_, index) => note(`n${index}`, index));
   const page = await openSeededPopup(context, extensionId, many);
   await expect(page.locator('.note')).toHaveCount(PAGE_SIZE);
-  await page.locator('.results').evaluate((element) => {
+  await page.locator('#view').evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
   await expect(page.locator('.note')).toHaveCount(2 * PAGE_SIZE);
@@ -172,12 +190,14 @@ test('keeps rows, scroll position and thumbnails when one note changes', async (
 }) => {
   const many = Array.from({ length: 250 }, (_, index) => note(`n${index}`, index));
   const page = await openSeededPopup(context, extensionId, many);
-  await page.locator('.results').evaluate((element) => {
+  await page.locator('#view').evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
   await expect(page.locator('.note')).toHaveCount(2 * PAGE_SIZE);
-  const before = await page.locator('.results').evaluate((element) => element.scrollTop);
-  expect(before).toBeGreaterThan(0);
+  expect(await page.locator('#view').evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  // A row on screen stays where it is, even though the warning bar above the list appears.
+  const onScreen = page.locator('.note').last();
+  const before = (await onScreen.boundingBox())?.y;
   // Same row (id n100 is the 150th newest, so it is shown), now waiting to sync.
   const worker = context.serviceWorkers()[0];
   await worker?.evaluate(putRows, {
@@ -186,11 +206,10 @@ test('keeps rows, scroll position and thumbnails when one note changes', async (
   });
   await expect(page.locator('.note[data-note-id="n100"] .snippet')).toHaveText('Edited row');
   await expect(page.locator('.note')).toHaveCount(2 * PAGE_SIZE);
-  const after = await page.locator('.results').evaluate((element) => element.scrollTop);
-  expect(after).toBe(before);
-  await expect(page.locator('.status-line')).toHaveText(
-    'Inbox · Not connected · 1 will sync when you connect',
-  );
+  await expect(page.locator('.status-line')).toHaveText('Not connected · 1 note waiting');
+  await expect(page.locator('.warn-bar')).toBeVisible();
+  // Scroll anchoring may land a fraction of a pixel off.
+  expect((await onScreen.boundingBox())?.y).toBeCloseTo(before ?? Number.NaN, 0);
 });
 
 test('a broadcast does not flip the chosen filter back', async ({ context, extensionId }) => {
@@ -215,7 +234,11 @@ test('keeps keyboard focus on a row link when another note changes', async ({
     notes: [{ ...SEED[2]!, sync: 'synced' as const }],
     notebooks: [],
   });
-  await expect(page.getByText('Sync failed: The Doc is too big. Retry')).toHaveCount(0);
+  await expect(
+    page.getByText(
+      "Sync failed: The Doc reached Google's size limit. Move this note to a new notebook.",
+    ),
+  ).toHaveCount(0);
   await expect(link).toBeFocused();
 });
 
@@ -228,9 +251,7 @@ test('removes a deleted note and updates the counts', async ({ context, extensio
     notebooks: [],
   });
   await expect(page.locator('.note .snippet')).toHaveText(['Alpha snippet']);
-  await expect(page.locator('.status-line')).toHaveText(
-    'Inbox · Not connected · 1 will sync when you connect',
-  );
+  await expect(page.locator('.status-line')).toHaveText('Not connected · 1 note waiting');
 });
 
 test('keeps focus on the row link when that same note is rebuilt', async ({
@@ -244,6 +265,10 @@ test('keeps focus on the row link when that same note is rebuilt', async ({
     notes: [{ ...SEED[2]!, sync: 'synced' as const }],
     notebooks: [],
   });
-  await expect(page.getByText('Sync failed: The Doc is too big. Retry')).toHaveCount(0);
+  await expect(
+    page.getByText(
+      "Sync failed: The Doc reached Google's size limit. Move this note to a new notebook.",
+    ),
+  ).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Beta page' })).toBeFocused();
 });

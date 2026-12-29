@@ -4,11 +4,29 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 
 ## Current status
 - Milestone: 9 — Hardening and release (in progress; M8 complete 2026-12-29. The user asked to build M8 and M9 without stopping between them)
-- Last updated: 2026-12-29
-- Summary: M8 is done.
-  - Export now saves one or all notebooks as a zip (notes.md plus images) to Downloads/eazy-notes. Settings always shows "Last backup", and the list shows a backup banner while Google isn't connected.
-  - A welcome page opens on first install.
-  - M9 so far: T-9.2 and T-9.3 are committed. T-9.1 is next, then T-9.4 (human-in-the-loop).
+- Last updated: 2026-12-29 (UI redesign)
+- Summary: All M9 code is committed (T-9.1, T-9.2, T-9.3, T-9.5, and T-9.4's release command and icons in 5c303bb).
+  - Only T-9.4's human-in-the-loop store steps remain (see Blockers). M9 closes when the user confirms submission.
+  - After M9 the user asked for a UI and messaging redesign (see Deviations, 2026-12-29 rows). It is built and committed together.
+
+## User to-do (pending)
+- [ ] OAuth consent screen: add the domain in Search Console, publish the app, get the brand verified.
+- [ ] Chrome Web Store: upload the package and submit it.
+- [ ] §15.4 manual checklist with a real Google account.
+- [ ] M7 real-Google-account checks.
+
+## Future ideas (user, 2026-12-29; not planned yet)
+Medium effort:
+- Add a comment to a saved clip ("why I saved this").
+- Open notes in a side panel that stays open beside the page.
+- Undo and Change notebook buttons inside the save toast (the toast can't be clicked today, so it needs rework).
+
+Large, later:
+- Keep highlights visible on the page on revisit, with colours.
+- Direct export to Notion and Obsidian (Obsidian already works with the .md download).
+- Save a YouTube moment with its timestamp.
+- Local .docx download (converted on the user's computer, no online service).
+- Real site icons on note cards. Needs Chrome's `favicon` permission, which adds an install warning and is checked in Web Store review; cards show the site's name for now.
 
 ## Active work
 | Task ID | Owner (agent name) | Started | Notes |
@@ -64,15 +82,15 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 - [x] T-7.12 — Not-connected badge and banner (commit: db9debf)
 
 ### M8 — Export and first run
-- [x] T-8.1 — Export and backup reminder (commit: 38e584b)
-- [x] T-8.2 — Welcome page (commit: 530eaba)
+- [x] T-8.1 — Export and backup reminder (commit: b23016b)
+- [x] T-8.2 — Welcome page (commit: 5167bf5)
 
 ### M9 — Hardening and release
-- [x] T-9.1 — Speed and accessibility checks (commit: a2da490)
-- [x] T-9.2 — Upgrade and privacy guards (commit: 12cdb48)
-- [x] T-9.3 — Privacy policy site (commit: 30c253e)
-- [x] T-9.5 — Fast popup open with many notes (commit: 543d9b9)
-- [ ] T-9.4 — Store package and listing (human-in-the-loop) (code commit: see next entry; waiting on the user's store steps)
+- [x] T-9.1 — Speed and accessibility checks (commit: 5ce2d4e)
+- [x] T-9.2 — Upgrade and privacy guards (commit: 75c2163)
+- [x] T-9.3 — Privacy policy site (commit: 30e006a)
+- [x] T-9.5 — Fast popup open with many notes (commit: 0a3dc15)
+- [ ] T-9.4 — Store package and listing (human-in-the-loop) (code commit: 5c303bb; waiting on the user's store steps)
 
 Legend: `[ ]` to do · `[~]` in progress (see Active work) · `[!]` blocked, see Blockers · `[x]` reviewed and committed to `main` by the lead, with every required command passing (commit: <short hash>)
 
@@ -102,6 +120,7 @@ Required by IMPLEMENTATION-PLAN M2 (Architecture §18). A fallback listed in §1
 ## Blockers
 | Task ID | What's blocked and why | What's needed |
 |---|---|---|
+| T-9.4 (human-in-the-loop) | Store submission needs the user's accounts. Code is committed (5c303bb); the listing text and assets were handed off in chat on 2026-12-29. | User: push; enable GitHub Pages (Source: GitHub Actions); set PRIVACY_POLICY_URL in .env.local and rerun `npm run release`; OAuth consent screen + Search Console domain + Publish app + brand verification; Web Store upload and submit; §15.4 manual checklist with a real account. M9 closes when the user confirms submission. |
 | T-4.3 follow-up (R-2) | The new e2e (`switcher.spec.ts`, marked `test.fail()`) shows a pick in the in-page switcher is lost if the SW stops while it waits: the SW awaits `executeScript`, and a stopped SW drops it. Having the page message the SW would break §7.3/§13 "no page can drive the extension"; §18 has no fallback for this. | Resolved 2026-12-28: user chose keep-alive + timeout (see Decisions). |
 
 ## Decisions made during build
@@ -173,9 +192,18 @@ Anything built differently from PRD.md or ARCHITECTURE.md, and why. Each one nee
 |---|---|---|---|---|---|
 | 2026-12-29 | When the computer is offline (`navigator.onLine` false in the SW at save time), the save toast reads 'Added to queue, waiting for internet connection for saving to <notebook> notes', using the same no-'notes notes' rule as M-22. Copy-fallback saves still add the preview, and any pending alert still goes on the second line. Online saves keep 'Added to <notebook> notes'. | PRD M-22; ARCHITECTURE §6.1 (save flow) / copy table | User request after the M7 review: 'Added to notes' looked wrong while the note was still waiting to sync. | Yes, user 2026-12-29 | PRD M-22, journey 4; ARCHITECTURE §6.1, §6.3; IMPLEMENTATION-PLAN T-7.11 (2026-12-29) |
 | 2026-12-29 | Not-connected warning (Google `status` is 'disconnected' or 'reconnect'). (1) The save toast reads 'Added to queue, Please connect with google drive for saving to <notebook> notes', using the same no-'notes notes' rule and the same preview and alert-line rules as M-22. When the user is both not connected and offline, this wording wins over the offline one. (2) The toolbar icon shows a '!' while not connected and at least 1 note is waiting. Opening the popup doesn't clear it; it clears once Google is connected or nothing is waiting. (3) The popup list shows a warning banner in that state, 'Please connect your Google account. N notes are waiting to be saved to Google Docs.', with **Connect**. It can't be dismissed and goes away when connected. | PRD M-22, M-29, M-53 (badge); ARCHITECTURE §6.1, §11, §14 | User request after the M7 review: after Disconnect, 'Added to notes' looked wrong, and nothing outside the popup showed that notes weren't reaching Docs. | Yes, user 2026-12-29 | PRD M-22, M-29, M-53, Q-12, Done means; ARCHITECTURE §6.1, §6.3, §7.3, §11, §14; IMPLEMENTATION-PLAN T-7.11, T-7.12 (2026-12-29) |
+| 2026-12-29 | Save feedback: toasts stay ~4 s (errors ~5 s), and the wording is rewritten. Not-yet-synced saves say "Added to <notebook> notes. Saving to Google Docs is queued up. Please connect your Google account / to the Internet." With Drive sync off they say "…saved on this computer." Nothing selected, the copy-first message, the screenshot rate limit, setup, reconnect, Doc-too-big and internal-error texts are also clearer. | PRD M-05, M-09, M-13, M-22, M-23, journey 4; ARCHITECTURE §7.3 | The user found the 2 s toast too short and several messages hard to understand. | Yes, user 2026-12-29 | PRD M-05, M-09, M-13, M-22, M-23, journey 4; ARCHITECTURE §7.3 (2026-12-29) |
+| 2026-12-29 | Right-click "Save to eazy-notes" becomes a submenu with one item per notebook (with 2+ notebooks; the active one marked "(current)"). Picking one saves there without changing the active notebook. New `src/sw/menu.ts`. | PRD M-02; ARCHITECTURE §4.1, §6.3, §9.4 | User request after comparing similar extensions. | Yes, user 2026-12-29 | PRD M-02; ARCHITECTURE §4.1, §6.3, §9.4 (2026-12-29) |
+| 2026-12-29 | Note cards show the site's name. Text notes get **Copy** (Markdown), and the list gets "Copy shown notes as Markdown". New `src/shared/markdown.ts` (moved out of the offscreen export). | PRD M-24; ARCHITECTURE §4.1 | User request after comparing similar extensions. | Yes, user 2026-12-29 | PRD M-24; ARCHITECTURE §4.1 (2026-12-29) |
+| 2026-12-29 | Popup redesign: one dark theme with blue accents (no light mode), and the whole view scrolls. The top bar has "Current notebook", the dropdown, an inline **+** New notebook form and a larger gear. A Google Drive sync card has an on/off switch (new `driveSync` key, `setDriveSync` message; off pauses sync). A warning bar shows when saving is held up. The Docs/Drive buttons are large and greyed out when unusable. History has a count and one flat filter (All notebooks, Not synced, each notebook, with counts; `listFilter` values `'active' | 'all' | 'unsynced' | 'nb:<id>'`). The footer reads "Eazy Notes developed by Udbhav Sai K" (udbhavsai.com is allowlisted in the bundle-host test), and the version moved to Settings → About. | PRD M-28–M-32, M-54 (new), Screens; ARCHITECTURE §4.1, §5.3, §5.4, §7.3, §11, §19 | User-approved mockups (13 frames). | Yes, user 2026-12-29 | PRD M-28–M-32, M-54 (new), Screens; ARCHITECTURE §4.1, §5.3, §5.4, §7.3, §11, §19 (2026-12-29) |
+| 2026-12-29 | Downloads: one `<notebook>.md` per notebook in the zip, plus a **Google Docs copy (.docx)** option through Drive's export endpoint. A download dialog opens from "Download <notebook> notebook" and "Download all notebooks" in the list and from Settings → Downloads. | PRD M-34; ARCHITECTURE §6.3, §7.3, §7.4, §9.4 | User request: choose a local copy or a Google Docs copy. | Yes, user 2026-12-29 | PRD M-34; ARCHITECTURE §6.3, §7.3, §7.4, §9.4 (2026-12-29) |
+| 2026-12-29 | The backup reminder is removed: no list banner, no "Last backup" line, and no `lastExportAt` key or 7-day rule. The Google Docs are the backup, the not-connected warning asks the user to connect, and the download buttons make a local copy on demand. | PRD M-35, Q-7; ARCHITECTURE §5.3, §6.3, §11, §15 | The user found the Export now button a duplicate of Download all notebooks, and the backup line confusing. | Yes, user 2026-12-29 | PRD M-35, Q-7; ARCHITECTURE §5.3, §6.3, §11, §15 (2026-12-29) |
+| 2026-12-29 | Settings: each section is a card, shortcuts show as key caps, and the copy-fallback switch gets an explanation. There's a new **Remove extension** card: the dialog warns how many local notes will be deleted, and offers "Download all notes, then remove" (`export {uninstall: true}`, then `management.uninstallSelf`), "Remove without downloading" or Cancel. New `choiceDialog.ts`, `downloadDialog.ts`, `icons.ts`. | PRD M-33, M-55 (new), FR-28 note; ARCHITECTURE §4.1, §5.4, §6.3, §9.4 | User request. | Yes, user 2026-12-29 | PRD M-33, M-55 (new), FR-28 note; ARCHITECTURE §4.1, §5.4, §6.3, §9.4 (2026-12-29) |
+| 2026-12-29 | The welcome page is rebuilt in the same theme: a header, then three numbered steps (pin it, with a toolbar picture; save your first note, with the shortcut as key caps; connect Google, optional with "skip for now"), then cards for shortcuts, notebooks, the copy fallback and backups. | PRD M-48; ARCHITECTURE §19 | User request after comparing similar extensions' welcome pages. | Yes, user 2026-12-29 | PRD M-48; ARCHITECTURE §19 (2026-12-29) |
 
 ## Next up
-1. After M8: T-9.1 and T-9.2 in parallel (T-9.2 shares `src/sw/install.ts` with T-8.2, so it starts after T-8.2 is committed). Then T-9.4 (human-in-the-loop). The M7 real-Google-account checks are still open for the user.
-2. Manual check for the M5 review: screenshot crop at 125/150/200% display scaling (§13, §15.4); e2e covers page zoom only.
-3. Known small gaps, not blocking: the welcome page and Settings each have their own shortcut-reading code, including the "lost its key" rule, which could become one shared popup component later; on a Chrome network-error page under an http URL the switcher hotkey does nothing (no "!"); if the last visible row leaves the list while focused, focus drops to <body>; in-page switcher name errors show as a toast, not inline; screenshot's silent cancel on navigation relies on Chrome's error wording (a change shows "!" instead; safe direction); a forced SW stop while the in-page switcher is open loses the pick (accepted).
-4. E2E is load-sensitive (grant.spec.ts "Not now…" fails about 1 in 3 full runs, but passes 20/20 alone) when several agents run full suites at once: teammates run only their own specs, and the lead runs the full suite.
+1. T-9.4: the user's store steps (Blockers row). The M7 real-Google-account checks are still open for the user, along with the §15.4 manual checklist.
+2. Real-Google checks for the redesign: the Google Docs copy (.docx) download, "Download all notes, then remove", and the Drive sync switch with a real account (e2e uses the Google fake).
+3. Manual check for the M5 review: screenshot crop at 125/150/200% display scaling (§13, §15.4); e2e covers page zoom only.
+4. Known small gaps, not blocking: the welcome page and Settings each have their own shortcut-reading code, including the "lost its key" rule, which could become one shared popup component later; on a Chrome network-error page under an http URL the switcher hotkey does nothing (no "!"); if the last visible row leaves the list while focused, focus drops to <body>; in-page switcher name errors show as a toast, not inline; screenshot's silent cancel on navigation relies on Chrome's error wording (a change shows "!" instead; safe direction); a forced SW stop while the in-page switcher is open loses the pick (accepted).
+5. E2E is load-sensitive (grant.spec.ts "Not now…" fails about 1 in 3 full runs, but passes 20/20 alone) when several agents run full suites at once: teammates run only their own specs, and the lead runs the full suite.

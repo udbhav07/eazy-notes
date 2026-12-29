@@ -3,11 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as db from '../../../src/shared/db.ts';
 import { statusSlot } from '../../../src/popup/components/statusSlot.ts';
 import { header } from '../../../src/popup/components/header.ts';
-import { isOpenableUrl, noteRow, syncState } from '../../../src/popup/components/noteRow.ts';
+import {
+  isOpenableUrl,
+  siteName,
+  noteRow,
+  syncState,
+} from '../../../src/popup/components/noteRow.ts';
 import {
   countSync,
   emptyText,
   matchesQuery,
+  normalizeFilter,
   parseChanged,
   renderList,
   visibleNotes,
@@ -64,8 +70,13 @@ describe('visibleNotes', () => {
     expect(visibleNotes(all, 'all', 'react', '')).toEqual(all);
   });
 
-  it('keeps only failed notes, in any notebook, for "failed"', () => {
-    expect(visibleNotes(all, 'failed', 'inbox', '')).toEqual([react]);
+  it('keeps waiting and failed notes, in any notebook, for "unsynced"', () => {
+    expect(visibleNotes(all, 'unsynced', 'inbox', '')).toEqual([react, waiting]);
+  });
+
+  it('keeps one notebook, whichever is active, for "nb:<id>"', () => {
+    expect(visibleNotes(all, 'nb:react', 'inbox', '')).toEqual([react, waiting]);
+    expect(visibleNotes(all, 'nb:inbox', 'react', '')).toEqual([inbox]);
   });
 
   it('searches within the filter and ignores surrounding spaces', () => {
@@ -90,7 +101,27 @@ describe('emptyText', () => {
 
   it('shows "No notes match" for a search or the Didn\'t sync filter', () => {
     expect(emptyText('all', 'zzz', 'Ctrl+Shift+X', 'other')).toBe('No notes match');
-    expect(emptyText('failed', '', 'Ctrl+Shift+X', 'other')).toBe('No notes match');
+    expect(emptyText('unsynced', '', 'Ctrl+Shift+X', 'other')).toBe('No notes match');
+  });
+});
+
+describe('normalizeFilter', () => {
+  const ids = new Set(['inbox', 'react']);
+
+  it('reads the old "Didn\'t sync" value as Not synced', () => {
+    expect(normalizeFilter('failed', 'inbox', ids)).toBe('unsynced');
+    expect(normalizeFilter('unsynced', 'inbox', ids)).toBe('unsynced');
+  });
+
+  it('keeps another notebook, and reads the current one as "active"', () => {
+    expect(normalizeFilter('nb:react', 'inbox', ids)).toBe('nb:react');
+    expect(normalizeFilter('nb:inbox', 'inbox', ids)).toBe('active');
+  });
+
+  it('falls back to "active" for a deleted notebook or anything unknown', () => {
+    expect(normalizeFilter('nb:gone', 'inbox', ids)).toBe('active');
+    expect(normalizeFilter(undefined, 'inbox', ids)).toBe('active');
+    expect(normalizeFilter('all', 'inbox', ids)).toBe('all');
   });
 });
 
@@ -105,13 +136,26 @@ describe('isOpenableUrl', () => {
   });
 });
 
+describe('siteName', () => {
+  it('gives the host of web pages, without www', () => {
+    expect(siteName('https://www.example.com/a?b')).toBe('example.com');
+    expect(siteName('http://docs.example.org/')).toBe('docs.example.org');
+  });
+
+  it('gives nothing for other pages', () => {
+    expect(siteName('file:///tmp/a.pdf')).toBeUndefined();
+    expect(siteName('chrome://settings')).toBeUndefined();
+    expect(siteName('')).toBeUndefined();
+  });
+});
+
 describe('syncState', () => {
   it('labels each state', () => {
     expect(syncState(note({ sync: 'synced' }))).toEqual({ icon: '✓', label: 'Synced' });
     expect(syncState(note({ sync: 'pending' }))).toEqual({ icon: '⏳', label: 'Waiting to sync' });
     expect(syncState(note({ sync: 'failed', syncReason: 'google-doc-too-big' }))).toEqual({
       icon: '⚠',
-      label: 'Sync failed: The Doc is too big. Retry',
+      label: "Sync failed: The Doc reached Google's size limit. Move this note to a new notebook.",
     });
   });
 });
@@ -161,7 +205,7 @@ describe('noteRow actions', () => {
   it('calls onMove with the note', () => {
     const onMove = vi.fn();
     const target = note();
-    noteRow(target, NOW, { onMove, onDelete: vi.fn(), onRetry: vi.fn() })
+    noteRow(target, NOW, { onMove, onDelete: vi.fn(), onRetry: vi.fn(), onCopy: vi.fn() })
       .querySelector<HTMLButtonElement>('.move-button')
       ?.click();
     expect(onMove).toHaveBeenCalledExactlyOnceWith(target);
@@ -170,7 +214,12 @@ describe('noteRow actions', () => {
   it('disables both buttons until the delete reply is in', async () => {
     let reply: () => void = () => undefined;
     const onDelete = vi.fn(() => new Promise<void>((resolve) => (reply = resolve)));
-    const row = noteRow(note(), NOW, { onMove: vi.fn(), onDelete, onRetry: vi.fn() });
+    const row = noteRow(note(), NOW, {
+      onMove: vi.fn(),
+      onDelete,
+      onRetry: vi.fn(),
+      onCopy: vi.fn(),
+    });
     const remove = row.querySelector<HTMLButtonElement>('.delete-button');
     const move = row.querySelector<HTMLButtonElement>('.move-button');
     remove?.click();
@@ -291,156 +340,217 @@ describe('statusSlot focus and errors', () => {
     });
     slot.element.querySelector('button')?.click();
     await vi.advanceTimersByTimeAsync(0);
-    expect(slot.element.textContent).toBe('Something went wrong. Try again.');
+    expect(slot.element.textContent).toBe(
+      'Something went wrong. Try again. If it keeps happening, use Copy debug info in Settings and contact Support.',
+    );
     await vi.advanceTimersByTimeAsync(5000);
     expect(slot.element.textContent).toBe('');
   });
 });
 
 describe('header', () => {
-  it('joins the notebook with the counts and makes the failed count a button', () => {
-    const onFailed = vi.fn();
-    const onSettings = vi.fn();
-    const onNotebook = vi.fn();
-    const { element, update } = header({
-      onSettings,
-      onFailed,
-      onNotebook,
-      onConnect: vi.fn(),
-      onRetryNow: vi.fn(),
-    });
-    update({ notebookName: 'React', waiting: 3, failed: 1 });
-    expect(element.querySelector('.status-line')?.textContent).toBe(
-      "React · Not connected · 3 will sync when you connect · 1 didn't sync",
-    );
-    element.querySelector<HTMLButtonElement>('.link-button')?.click();
-    expect(onFailed).toHaveBeenCalledOnce();
-    element.querySelector<HTMLButtonElement>('[aria-label="Settings"]')?.click();
-    expect(onSettings).toHaveBeenCalledOnce();
-    element.querySelector<HTMLButtonElement>('.notebook-button')?.click();
-    expect(onNotebook).toHaveBeenCalledOnce();
-  });
-
-  it('keeps keyboard focus on the notebook button across updates', () => {
-    const { element, update } = header({
-      onSettings: vi.fn(),
-      onFailed: vi.fn(),
-      onNotebook: vi.fn(),
-      onConnect: vi.fn(),
-      onRetryNow: vi.fn(),
-    });
-    document.body.append(element);
-    update({ notebookName: 'Inbox', waiting: 0, failed: 0 });
-    const button = element.querySelector<HTMLButtonElement>('.notebook-button');
-    button?.focus();
-    update({ notebookName: 'React', waiting: 2, failed: 1 });
-    expect(document.activeElement).toBe(button);
-    expect(button?.textContent).toBe('React');
-    element.remove();
-  });
-
-  it('shows only the notebook when nothing is waiting or failed', () => {
-    const { element, update } = header({
-      onSettings: vi.fn(),
-      onFailed: vi.fn(),
-      onNotebook: vi.fn(),
-      onConnect: vi.fn(),
-      onRetryNow: vi.fn(),
-    });
-    update({ notebookName: 'Inbox', waiting: 0, failed: 0, google: { status: 'connected' } });
-    expect(element.querySelector('.status-line')?.textContent).toBe('Inbox');
-    expect(element.querySelector<HTMLElement>('.link-button')?.hidden).toBe(true);
-  });
-});
-
-describe('header sync states', () => {
   const handlers = () => ({
     onSettings: vi.fn(),
     onFailed: vi.fn(),
     onNotebook: vi.fn(),
     onConnect: vi.fn(),
     onRetryNow: vi.fn(),
+    onDriveSync: vi.fn(),
+    onCreateNotebook: vi.fn((): Promise<string | undefined> => Promise.resolve(undefined)),
   });
-  const base = { notebookName: 'Inbox', waiting: 3, failed: 1 };
+  const base = { notebookName: 'Inbox', waiting: 3, failed: 1, driveSync: true };
   const lineOf = (element: HTMLElement): string | null | undefined =>
     element.querySelector('.status-line')?.textContent;
   const actionOf = (element: HTMLElement): HTMLButtonElement | null =>
     element.querySelector('.status-action');
+  const warningOf = (element: HTMLElement): string | undefined => {
+    const bar = element.querySelector<HTMLElement>('.warn-bar');
+    return bar?.hidden === false ? (bar.querySelector('.warn-text')?.textContent ?? '') : undefined;
+  };
 
-  it('shows Syncing while connected and online', () => {
-    const { element, update } = header(handlers());
-    update({ ...base, google: { status: 'connected' } });
-    expect(lineOf(element)).toBe("Inbox · Syncing 3… · 1 didn't sync");
-    expect(actionOf(element)?.hidden).toBe(true);
+  afterEach(() => {
+    document.body.replaceChildren();
   });
 
-  it('offers Retry now when offline', () => {
+  it('labels the notebook button and wires the failed count, Settings and the picker', () => {
     const h = handlers();
     const { element, update } = header(h);
-    update({ ...base, google: { status: 'connected' }, offline: true });
-    expect(lineOf(element)).toBe("Inbox · Offline · 3 waiting · 1 didn't sync");
+    document.body.append(element);
+    update({ ...base, google: { status: 'connected' } });
+    const notebook = element.querySelector<HTMLButtonElement>('.notebook-button');
+    expect(notebook?.textContent).toBe('Inbox');
+    const labelIds = notebook?.getAttribute('aria-labelledby')?.split(' ') ?? [];
+    expect(labelIds.map((id) => document.getElementById(id)?.textContent).join(' ')).toBe(
+      'Current notebook Inbox',
+    );
+    element.querySelector<HTMLButtonElement>('.link-button')?.click();
+    expect(h.onFailed).toHaveBeenCalledOnce();
+    element.querySelector<HTMLButtonElement>('[aria-label="Settings"]')?.click();
+    expect(h.onSettings).toHaveBeenCalledOnce();
+    notebook?.click();
+    expect(h.onNotebook).toHaveBeenCalledOnce();
+  });
+
+  it('keeps keyboard focus on the notebook button across updates', () => {
+    const { element, update } = header(handlers());
+    document.body.append(element);
+    update({ ...base, waiting: 0, failed: 0 });
+    const button = element.querySelector<HTMLButtonElement>('.notebook-button');
+    button?.focus();
+    update({ ...base, notebookName: 'React' });
+    expect(document.activeElement).toBe(button);
+    expect(button?.textContent).toBe('React');
+  });
+
+  it('creates a notebook from the + form, and shows its error', async () => {
+    const h = handlers();
+    h.onCreateNotebook.mockResolvedValueOnce('That name is taken');
+    const { element, update } = header(h);
+    document.body.append(element);
+    update(base);
+    const add = element.querySelector<HTMLButtonElement>('[aria-label="New notebook"]');
+    const form = element.querySelector<HTMLElement>('.new-notebook');
+    expect(form?.hidden).toBe(true);
+    add?.click();
+    expect(form?.hidden).toBe(false);
+    expect(add?.getAttribute('aria-expanded')).toBe('true');
+    const input = element.querySelector<HTMLInputElement>('[aria-label="New notebook name"]');
+    expect(document.activeElement).toBe(input);
+    if (input) input.value = 'React';
+    input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await vi.waitFor(() =>
+      expect(element.querySelector('.new-notebook .field-error')?.textContent).toBe(
+        'That name is taken',
+      ),
+    );
+    expect(h.onCreateNotebook).toHaveBeenCalledWith('React');
+    element.querySelector<HTMLButtonElement>('.new-notebook .primary')?.click();
+    await vi.waitFor(() => expect(form?.hidden).toBe(true));
+    expect(document.activeElement).toBe(add);
+  });
+
+  it('turns Drive sync on and off from the switch, and says when it is paused', () => {
+    const h = handlers();
+    const { element, update } = header(h);
+    update({ ...base, google: { status: 'connected' }, driveSync: false });
+    const toggle = element.querySelector<HTMLButtonElement>('[role="switch"]');
+    expect(toggle?.getAttribute('aria-checked')).toBe('false');
+    expect(lineOf(element)).toBe("Paused · notes are saved on this computer only · 1 didn't sync");
+    expect(actionOf(element)?.hidden).toBe(true);
+    toggle?.click();
+    expect(h.onDriveSync).toHaveBeenCalledWith(true);
+    update({ ...base, google: { status: 'connected' } });
+    expect(toggle?.getAttribute('aria-checked')).toBe('true');
+    toggle?.click();
+    expect(h.onDriveSync).toHaveBeenLastCalledWith(false);
+  });
+
+  it('shows Saving while connected and online, and All synced with nothing waiting', () => {
+    const { element, update } = header(handlers());
+    update({ ...base, google: { status: 'connected' } });
+    expect(lineOf(element)).toBe("Saving 3 notes to Google Docs… · 1 didn't sync");
+    expect(actionOf(element)?.hidden).toBe(true);
+    update({ ...base, waiting: 0, failed: 0, google: { status: 'connected' } });
+    expect(lineOf(element)).toBe('Connected · all notes synced');
+    expect(element.querySelector('.status-line')?.getAttribute('data-dot')).toBe('ok');
+    expect(warningOf(element)).toBeUndefined();
+  });
+
+  it('warns that saving is queued while offline, with Retry now', () => {
+    const h = handlers();
+    const { element, update } = header(h);
+    update({ ...base, failed: 0, google: { status: 'connected' }, offline: true });
+    expect(lineOf(element)).toBe('Offline · 3 notes waiting');
+    expect(warningOf(element)).toBe(
+      'Saving to Google Docs is queued up. Please connect to the Internet.',
+    );
+    expect(actionOf(element)?.parentElement?.className).toBe('warn-bar');
     actionOf(element)?.click();
     expect(h.onRetryNow).toHaveBeenCalledOnce();
   });
 
-  it('offers Retry now when Drive is full', () => {
-    const { element, update } = header(handlers());
-    update({ ...base, google: { status: 'connected', pausedReason: 'driveFull' } });
-    expect(lineOf(element)).toContain('Google Drive is full');
-    expect(actionOf(element)?.textContent).toBe('Retry now');
-  });
-
-  it('offers Reconnect, with the wrong account named', () => {
+  it('warns that saving is queued while not connected, with Connect', () => {
     const h = handlers();
     const { element, update } = header(h);
-    update({ ...base, google: { status: 'reconnect', wrongAccountEmail: 'b@example.com' } });
-    expect(lineOf(element)).toContain('b@example.com');
+    update({ ...base, failed: 0 });
+    expect(lineOf(element)).toBe('Not connected · 3 notes waiting');
+    expect(warningOf(element)).toBe(
+      'Saving to Google Docs is queued up. Please connect your Google account.',
+    );
+    expect(actionOf(element)?.classList.contains('primary')).toBe(true);
     actionOf(element)?.click();
     expect(h.onConnect).toHaveBeenCalledOnce();
   });
 
-  it('offers Connect even with nothing waiting, and shows Connecting', () => {
+  it('offers Connect without a warning when nothing waits, and shows Connecting', () => {
     const { element, update } = header(handlers());
     update({ ...base, waiting: 0, failed: 0, google: { status: 'disconnected' } });
-    expect(lineOf(element)).toBe('Inbox · Not connected');
+    expect(lineOf(element)).toBe('Not connected');
+    expect(warningOf(element)).toBeUndefined();
+    expect(actionOf(element)?.parentElement?.className).toBe('card-top');
     expect(actionOf(element)?.textContent).toBe('Connect');
     update({ ...base, google: { status: 'connecting' } });
     expect(lineOf(element)).toContain('Connecting to Google…');
     expect(actionOf(element)?.hidden).toBe(true);
   });
 
-  it('starts the reconnect line with Reconnect Google', () => {
+  it('offers Retry now when Drive is full', () => {
     const { element, update } = header(handlers());
-    update({ ...base, failed: 0, google: { status: 'reconnect' } });
-    expect(lineOf(element)).toBe('Inbox · Reconnect Google');
-    update({ ...base, failed: 0, google: { status: 'reconnect', wrongAccountEmail: 'b@x.com' } });
-    expect(lineOf(element)).toMatch(/^Inbox · Reconnect Google · .*b@x\.com/);
+    update({ ...base, google: { status: 'connected', pausedReason: 'driveFull' } });
+    expect(warningOf(element)).toContain('Google Drive is full');
+    expect(actionOf(element)?.textContent).toBe('Retry now');
   });
 
-  it('links to the Doc only when connected and the Doc exists, and to the Drive folder', () => {
+  it('offers Reconnect, with the wrong account named', () => {
+    const h = handlers();
+    const { element, update } = header(h);
+    update({ ...base, failed: 0, google: { status: 'reconnect' } });
+    expect(warningOf(element)).toBe('Reconnect Google');
+    update({ ...base, google: { status: 'reconnect', wrongAccountEmail: 'b@example.com' } });
+    expect(warningOf(element)).toMatch(/^Reconnect Google · .*b@example\.com/);
+    actionOf(element)?.click();
+    expect(h.onConnect).toHaveBeenCalledOnce();
+  });
+
+  it('greys out the Doc and Drive links until they have somewhere to go', () => {
     const { element, update } = header(handlers());
     const links = (): (string | null)[] =>
-      Array.from(element.querySelectorAll('a:not([hidden])'), (a) => a.getAttribute('href'));
+      Array.from(element.querySelectorAll('.big-link'), (a) => a.getAttribute('href'));
+    const disabled = (): (string | null)[] =>
+      Array.from(element.querySelectorAll('.big-link'), (a) => a.getAttribute('aria-disabled'));
+    update({ ...base });
+    expect(links()).toEqual([null, null]);
+    expect(disabled()).toEqual(['true', 'true']);
+    expect(element.querySelector('.big-link')?.textContent).toBe(
+      'Open Inbox notebook in Google Docs',
+    );
     update({ ...base, google: { status: 'connected', folderId: 'f1' } });
-    expect(links()).toEqual(['https://drive.google.com/drive/folders/f1']);
+    expect(links()).toEqual([null, 'https://drive.google.com/drive/folders/f1']);
     update({ ...base, google: { status: 'connected', folderId: 'f1' }, docId: 'd1' });
     expect(links()).toEqual([
       'https://docs.google.com/document/d/d1',
       'https://drive.google.com/drive/folders/f1',
     ]);
+    expect(disabled()).toEqual([null, null]);
     update({ ...base, google: { status: 'reconnect', folderId: 'f1' }, docId: 'd1' });
-    expect(links()).toEqual(['https://drive.google.com/drive/folders/f1']);
+    expect(links()).toEqual([null, 'https://drive.google.com/drive/folders/f1']);
+    update({
+      ...base,
+      google: { status: 'connected', folderId: 'f1' },
+      docId: 'd1',
+      driveSync: false,
+    });
+    expect(links()).toEqual([null, null]);
   });
 
-  it('moves focus to the notebook button when the focused action disappears', () => {
+  it('moves focus to the switch when the focused action disappears', () => {
     const { element, update } = header(handlers());
     document.body.append(element);
     const state = { ...base, google: { status: 'connected' as const }, offline: true };
     update(state);
     actionOf(element)?.focus();
     update({ ...state, offline: false });
-    expect(document.activeElement).toBe(element.querySelector('.notebook-button'));
-    element.remove();
+    expect(document.activeElement).toBe(element.querySelector('[role="switch"]'));
   });
 
   it('keeps focus on the action button across updates', () => {
@@ -452,14 +562,27 @@ describe('header sync states', () => {
     button?.focus();
     update({ ...state, waiting: 2 });
     expect(document.activeElement).toBe(button);
-    element.remove();
+  });
+});
+
+describe('row Copy', () => {
+  it('copies a text note through onCopy, and offers no Copy on a screenshot', () => {
+    const onCopy = vi.fn();
+    const actions = { onMove: vi.fn(), onDelete: vi.fn(), onRetry: vi.fn(), onCopy };
+    const target = note();
+    const copy = noteRow(target, NOW, actions).querySelector<HTMLButtonElement>('.copy-button');
+    expect(copy?.getAttribute('aria-label')).toBe('Copy this note as Markdown');
+    copy?.click();
+    expect(onCopy).toHaveBeenCalledExactlyOnceWith(target);
+    const image = note({ type: 'image', plain: '' });
+    expect(noteRow(image, NOW, actions).querySelector('.copy-button')).toBeNull();
   });
 });
 
 describe('failed row Retry', () => {
   it('shows Retry only on a failed note and calls onRetry with it', () => {
     const onRetry = vi.fn(() => Promise.resolve());
-    const actions = { onMove: vi.fn(), onDelete: vi.fn(), onRetry };
+    const actions = { onMove: vi.fn(), onDelete: vi.fn(), onRetry, onCopy: vi.fn() };
     expect(noteRow(note(), NOW, actions).querySelector('.retry-button')).toBeNull();
     const failed = note({ sync: 'failed', syncReason: 'google-retry-limit' });
     noteRow(failed, NOW, actions).querySelector<HTMLButtonElement>('.retry-button')?.click();
@@ -481,8 +604,7 @@ describe('parseChanged', () => {
   });
 });
 
-describe('not-connected banner', () => {
-  const WARNING = 'Please connect your Google account.';
+describe('list view', () => {
   let googleState: { status: string } | undefined;
 
   function mockBrowser(): void {
@@ -491,6 +613,7 @@ describe('not-connected banner', () => {
         local: {
           get: (key: string) =>
             Promise.resolve(key === 'google' && googleState ? { google: googleState } : {}),
+          set: () => Promise.resolve(),
         },
         onChanged: { addListener: () => undefined, removeListener: () => undefined },
       },
@@ -641,7 +764,7 @@ describe('not-connected banner', () => {
       expect(root.querySelector('[data-note-id="gone"]')).toBeNull();
     });
 
-    it('ignores the snapshot for "failed" and shows the failed notes from the full list', async () => {
+    it('reads a stored "failed" filter as Not synced and shows it from the full list', async () => {
       vi.stubGlobal('chrome', {
         ...chrome,
         storage: {
@@ -700,52 +823,60 @@ describe('not-connected banner', () => {
     vi.unstubAllGlobals();
   });
 
-  it('shows with the plural count while disconnected', async () => {
+  it('shows the warning bar, not a banner, while disconnected with notes waiting', async () => {
     const { root } = await show([
       note({ id: 'a', sync: 'pending' }),
       note({ id: 'b', sync: 'pending' }),
     ]);
-    expect(root.querySelector('.banner')?.textContent).toBe(
-      `${WARNING} 2 notes are waiting to be saved to Google Docs.Connect`,
+    expect(root.querySelector('.warn-bar .warn-text')?.textContent).toBe(
+      'Saving to Google Docs is queued up. Please connect your Google account.',
     );
+    expect(root.querySelectorAll('.banner')).toHaveLength(0);
   });
 
-  it('uses the singular for one note and shows after access is lost', async () => {
-    const { root } = await show([note({ sync: 'pending' })], { status: 'reconnect' });
-    expect(root.querySelector('.banner span')?.textContent).toBe(
-      `${WARNING} 1 note is waiting to be saved to Google Docs.`,
-    );
-  });
-
-  it('has no Dismiss button', async () => {
-    const { root } = await show([note({ sync: 'pending' })]);
-    expect(root.querySelectorAll('.banner:first-child button')).toHaveLength(1);
-  });
-
-  it('stays hidden when nothing is waiting', async () => {
+  it('shows no backup reminder: Download all notebooks covers it', async () => {
     const { root } = await show([note({ sync: 'synced' })]);
-    expect(root.querySelector('.banner span')?.textContent).toBe('Last backup: Never');
-    expect(root.querySelectorAll('.banner')).toHaveLength(1);
-  });
-
-  it('shows the backup reminder, due when never exported, with Export now', async () => {
-    const { root } = await show([note({ sync: 'synced' })]);
-    const banner = root.querySelector('.banner');
-    expect(banner?.classList.contains('due')).toBe(true);
-    expect(banner?.querySelector('button')?.textContent).toBe('Export now');
-  });
-
-  it('stays hidden while connected', async () => {
-    const { root } = await show([note({ sync: 'pending' })], { status: 'connected' });
     expect(root.querySelector('.banner')).toBeNull();
+    expect(root.textContent).not.toContain('Last backup');
   });
 
-  it('is removed once Google connects, and moves focus to search', async () => {
-    const { root, view } = await show([note({ sync: 'pending' })]);
-    root.querySelector<HTMLElement>('.banner button')?.focus();
-    googleState = { status: 'connected' };
-    view.refresh();
-    await vi.waitFor(() => expect(root.querySelector('.banner')).toBeNull());
-    expect(document.activeElement).toBe(root.querySelector('.search'));
+  it('shows the History count and one flat filter with counts per notebook', async () => {
+    vi.mocked(db.listNotebooks).mockResolvedValue([
+      { id: 'inbox', name: 'Inbox', nameKey: 'inbox', createdAt: 1, lastUsedAt: 1 },
+      { id: 'react', name: 'React', nameKey: 'react', createdAt: 2, lastUsedAt: 2 },
+    ]);
+    const { root } = await show([
+      note({ id: 'a', sync: 'pending' }),
+      note({ id: 'b', notebookId: 'react' }),
+      note({ id: 'c' }),
+    ]);
+    await vi.waitFor(() =>
+      expect(root.querySelector('.history-head')?.textContent).toBe('History2 notes'),
+    );
+    const options = Array.from(root.querySelectorAll('select option'), (option) => [
+      (option as HTMLOptionElement).value,
+      option.textContent,
+    ]);
+    expect(options).toEqual([
+      ['all', 'All notebooks (3)'],
+      ['unsynced', 'Not synced (1)'],
+      ['active', 'Inbox (2)'],
+      ['nb:react', 'React (1)'],
+    ]);
+    vi.mocked(db.listNotebooks).mockResolvedValue([]);
+  });
+
+  it('shows "Download <notebook> notebook" only while a notebook is picked', async () => {
+    const { root } = await show([note()]);
+    const one = (): HTMLButtonElement | null => root.querySelector('.download-button');
+    expect(one()?.textContent).toBe('Download Inbox notebook');
+    expect(one()?.hidden).toBe(false);
+    const select = root.querySelector('select');
+    if (select) select.value = 'all';
+    select?.dispatchEvent(new Event('change'));
+    expect(one()?.hidden).toBe(true);
+    expect(root.querySelectorAll('.download-button')[1]?.textContent).toBe(
+      'Download all notebooks',
+    );
   });
 });

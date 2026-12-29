@@ -24,7 +24,9 @@ export const POPUP_INTENT_GRANT_MS = 60 * SECOND_MS;
 export const PENDING_SAVE_MS = 60 * SECOND_MS;
 
 // Save, toast and badge (§6.1, PRD M-13, M-22, M-23)
-export const SAVE_TOAST_MS = 2 * SECOND_MS;
+export const SAVE_TOAST_MS = 4 * SECOND_MS;
+// Errors explain what to do next, so they stay up longer.
+export const ERROR_TOAST_MS = 5 * SECOND_MS;
 export const BADGE_MS = 2 * SECOND_MS;
 export const TOAST_PREVIEW_WORDS = 3;
 export const TOAST_PREVIEW_MAX_CHARS = 40;
@@ -37,13 +39,12 @@ export const SWITCHER_SELF_CLOSE_MS = 4 * MINUTE_MS;
 
 // Offscreen document (§6.3)
 export const OFFSCREEN_IDLE_MS = 60 * SECOND_MS;
-
+// Popup (§6.3)
 // Popup (§6.3, PRD M-35)
 export const LIST_BATCH_SIZE = 100;
 export const SEARCH_DEBOUNCE_MS = 100;
 // Longest note text a list row shows; the service worker's snapshot cuts to the same length (§5.4).
 export const ROW_PREVIEW_CHARS = 300;
-export const BACKUP_REMINDER_DAYS = 7;
 
 // Google requests (§6.4, §7.4)
 export const GOOGLE_REQUEST_TIMEOUT_MS = 25 * SECOND_MS;
@@ -86,3 +87,5 @@ export const GOOGLE_DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 export const GOOGLE_REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 export const DRIVE_FOLDER_URL = 'https://drive.google.com/drive/folders/';
 export const DOC_URL = 'https://docs.google.com/document/d/';
+/** The popup footer's credit link. */
+export const DEVELOPER_URL = 'https://udbhavsai.com';

@@ -46,10 +46,10 @@ describe('storage accessors', () => {
       [
         'activeNotebookId',
         'docCache',
+        'driveSync',
         'errorLog',
         'fallbackEnabled',
         'google',
-        'lastExportAt',
         'listFilter',
         'notices',
         'pendingAlerts',

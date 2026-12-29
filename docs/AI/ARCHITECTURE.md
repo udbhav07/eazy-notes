@@ -131,7 +131,8 @@ eazy-notes/
 │   ├── icons/                   icon-16/32/48/128.png (placeholders until T-9.4); the build copies them to icons/ in the output
 │   ├── sw/                      service worker: the only writer
 │   │   ├── index.ts             top-level listener registration ONLY (synchronous)
-│   │   ├── install.ts           onInstalled: menus, DB open/migrate, Inbox, welcome tab
+│   │   ├── install.ts           onInstalled: menu, DB open/migrate, Inbox, welcome tab
+│   │   ├── menu.ts              right-click menu: "Save to eazy-notes" with a per-notebook submenu (M-02)
 │   │   ├── commands.ts          routes hotkeys + context menu to the right pipeline
 │   │   ├── messages.ts          handles typed messages from extension pages (sender check)
 │   │   ├── save.ts              save pipeline (probe → decide → capture → write → toast)
@@ -164,12 +165,12 @@ eazy-notes/
 │   │   ├── offscreen.html
 │   │   ├── main.ts              message router + 60 s idle self-close
 │   │   ├── clipboard.ts         read/write via execCommand on a hidden textarea
-│   │   └── export.ts            Markdown builder + fflate zip + blob URL lifecycle
+│   │   └── export.ts            fflate zip (one .md per notebook + images, or the .docx files) + blob URL lifecycle
 │   ├── popup/
 │   │   ├── popup.html
 │   │   ├── main.ts              reads popupIntent, picks the view, wires BroadcastChannel
 │   │   ├── views/               list.ts settings.ts grant.ts confirm.ts
-│   │   └── components/          notebookPicker.ts ({current?, mode, onPick, onCreate}) header.ts noteRow.ts statusSlot.ts
+│   │   └── components/          notebookPicker.ts ({current?, mode, onPick, onCreate}) header.ts noteRow.ts statusSlot.ts choiceDialog.ts downloadDialog.ts icons.ts exportSection.ts googleSection.ts fallbackSwitch.ts
 │   ├── welcome/                 welcome.html welcome.ts (reuses popup/components)
 │   ├── viewer/                  viewer.html?note=<id>, viewer.ts (reads the image Blob itself)
 │   └── shared/                  code usable by any context
@@ -180,7 +181,8 @@ eazy-notes/
 │       ├── types.ts             Notebook, Note, QueueOp, AppError …
 │       ├── errors.ts            error codes + AppError
 │       ├── copy.ts              PURE: every user-facing string
-│       ├── names.ts             PURE: notebook name rules
+│       ├── names.ts             PURE: notebook name rules, safe and unique file names
+│       ├── markdown.ts          PURE: note → Markdown (export files, Copy as Markdown)
 │       ├── sanitize.ts          PURE: text sanitiser for Docs
 │       ├── crop.ts              PURE: crop rectangle math
 │       ├── ulid.ts  hash.ts  time.ts
@@ -352,10 +354,10 @@ Indexes: `byNotebookCreated` `[notebookId, createdAt]` (active-notebook list, ex
 |---|---|---|
 | `settingsVersion` | number | Migration marker (NFR-13). |
 | `activeNotebookId` | string | Active notebook (M-17). Checked on every save; missing → `'inbox'` (Key rules). |
-| `listFilter` | `'active' \| 'all' \| 'failed'` | Popup list filter (M-28). The only key the popup writes. |
+| `listFilter` | `'active' \| 'all' \| 'unsynced' \| 'nb:<notebookId>'` | Popup list filter (M-28): the active notebook, All notebooks, Not synced (pending or failed), or one named notebook. A stored legacy `'failed'` reads as `'unsynced'`; an `nb:` id that no longer exists reads as `'active'`. The only key the popup writes. |
 | `google` | `{status: 'disconnected'\|'connecting'\|'connected'\|'reconnect', email?, permissionId?, folderId?, screenshotsFolderId?, wrongAccountEmail?, pausedReason?: 'driveFull'}` | Connection state (M-29, M-33, M-43). `permissionId` detects a different Chrome account (P-17). |
 | `docCache` | `Record<notebookId, {docId, revisionId, endIndex, endsEmpty}>` | Avoids reading the whole Doc on every append. Invalidated by revision mismatch. |
-| `lastExportAt` | number | Set only by a completed all-notebooks export (M-35, D-27). |
+| `driveSync` | boolean | The popup's Google Drive sync switch (M-54); missing means on. `false` pauses the runner (`mayRun()` needs connected and `driveSync !== false`), hides the not-connected "!", greys out the Docs/Drive buttons and the Docs download, and gives save toasts the "saved on this computer" sentence. Written only by the SW, through the `setDriveSync` message; turning it on kicks sync. |
 | `pendingAlerts` | `{syncFailed?: number, driveFull?: true}` | Second line on the next save toast; cleared after shown (M-53). |
 | `notices` | `{id, kind, notebookId?, at}[]` | One-time banners, dismissible: Doc recreated (M-46), Doc almost full (M-47), organisation blocks sharing. Max 20. The runner adds the `sharingBlocked` notice, once per notebook, when an op ends as `google-sharing-blocked`. The popup may not write this key (it writes only `listFilter`), so it dismisses a banner with the `dismissNotice` message (§7.3). |
 | `errorLog` | `{at, opKind, errorClass, code}[]` | Last 20 sync errors for "Copy debug info" (M-52). Never content, titles, URLs or tokens. |
@@ -368,9 +370,9 @@ Indexes: `byNotebookCreated` `[notebookId, createdAt]` (active-notebook list, ex
 | `popupIntent` | `{view: 'switcher' \| 'grant', at}` | Tells the popup which view to open after a hotkey. Valid 2 s (switcher) / 60 s (grant). |
 | `pendingSave` | `{tabId, frameId, mode: 'A' \| 'B', at}` | Save to finish after the clipboard permission is granted (M-08). Valid 60 s. |
 | `lastFallbackHash` | string | SHA-256 of the last fallback-saved text: refuses a repeat save (M-09). |
-| `pendingExports` | `{[downloadId]: {url, all}}` | Export downloads in progress: the blob URL to revoke and whether it was an all-notebooks export, so a restarted SW can finish them (§6.3). |
+| `pendingExports` | `{[downloadId]: {url, all, uninstall?: true}}` | Downloads in progress (local copy or Google Docs copy): the blob URL to revoke, and `uninstall` when Settings → Remove asked to remove the add-on once the download completes (M-55), so a restarted SW can finish them (§6.3). |
 | `notConnectedBadge` | `true` | The not-connected refresh set the global "!" (so it clears only its own). |
-| `listSnapshot` | `{at, notebookId, notebookName, all: SnapshotNote[], notebook: SnapshotNote[]}` | A small copy of the newest `PAGE_SIZE` (100) live note rows overall (`all`) and in the active notebook (`notebook`), so the popup can paint before IndexedDB opens (§13). `SnapshotNote` has only the fields a row needs, text cut to one shared preview-length constant in `shared/constants.ts` (also used by `noteRow.ts`), no thumbnails. Written only by the SW (`src/sw/listSnapshot.ts`): at SW start and after `db` BroadcastChannel messages or `activeNotebookId` changes. Refreshes are debounced 300 ms with a 2 s max-wait and run one at a time (serialised). The popup only reads it, and uses it only when `notebookId` matches the stored active notebook, never for the 'failed' filter and never during a search. It is a cache: IndexedDB stays the source of truth, and a missing or non-matching snapshot just means the popup uses the IndexedDB first-page path. |
+| `listSnapshot` | `{at, notebookId, notebookName, all: SnapshotNote[], notebook: SnapshotNote[]}` | A small copy of the newest `PAGE_SIZE` (100) live note rows overall (`all`) and in the active notebook (`notebook`), so the popup can paint before IndexedDB opens (§13). `SnapshotNote` has only the fields a row needs, text cut to one shared preview-length constant in `shared/constants.ts` (also used by `noteRow.ts`), no thumbnails. Written only by the SW (`src/sw/listSnapshot.ts`): at SW start and after `db` BroadcastChannel messages or `activeNotebookId` changes. Refreshes are debounced 300 ms with a 2 s max-wait and run one at a time (serialised). The popup only reads it, and uses it only when `notebookId` matches the stored active notebook, only for the `'active'` and `'all'` filters, and never during a search. It is a cache: IndexedDB stays the source of truth, and a missing or non-matching snapshot just means the popup uses the IndexedDB first-page path. |
 
 ### 5.5 Relationships
 
@@ -529,15 +531,15 @@ sequenceDiagram
 
 | Flow | Difference from §6.1 |
 |---|---|
-| **Install / startup** | `onInstalled` runs on every reason: `contextMenus.removeAll()` then create the menu (avoids a duplicate-id error on update/reload), open/migrate the DB; on `install` also create Inbox, make it active and open the welcome tab. `onStartup`: account check, sweep, kick sync. |
-| **Right-click (M-02)** | `contextMenus.onClicked` gives `info.frameId`; capture runs in that frame when injection is allowed. Otherwise `info.selectionText` is saved as plain text; it loses line breaks (P-3). |
+| **Install / startup** | `onInstalled` runs on every reason: `refreshSaveMenu()` (`sw/menu.ts`: `contextMenus.removeAll()`, then the "Save to eazy-notes" parent and, with 2+ notebooks, one child per notebook, Inbox first, then by name, the active one labelled "(current)"; also re-run after any notebook change, serialised; avoids a duplicate-id error on update/reload), open/migrate the DB; on `install` also create Inbox, make it active and open the welcome tab. `onStartup`: account check, sweep, kick sync. |
+| **Right-click (M-02)** | `contextMenus.onClicked` gives `info.frameId`; a `save-to:<notebookId>` item saves to that notebook without changing the active one (a deleted notebook → `notebook-not-found` and the menu is rebuilt); capture runs in that frame when injection is allowed. Otherwise `info.selectionText` is saved as plain text; it loses line breaks (P-3). |
 | **Popup open / list (reads)** | Popup first paints the newest 100 rows from the SW-written `listSnapshot` session key when it matches the current view (§5.4, §13), then reads IndexedDB directly (no SW round trip): all non-deleted note rows via `byCreated`, plus `notebooks` and `chrome.storage.local`. Text fields loaded once; search filters in memory, debounced 100 ms (M-27). Renders the first 100 rows (first page from a reverse index cursor, the rest loaded in the background); more on scroll. Thumbnails are `URL.createObjectURL` from `thumbs`, loaded as rows render, revoked on unmount. Sends `sweep` to the SW (removes notes deleted > 5 s ago with their images and thumbs; also run on SW start) and clears the alert "!" badge, then sends `refreshBadge` so the SW re-applies the persistent not-connected "!" if it still applies (§11, §14). A plain toolbar-icon click (no fresh `popupIntent`) opens the full list. |
 | **Live updates** | `BroadcastChannel('db')` messages `{changed: noteIds \| 'all'}` → popup re-reads those rows. Header counts recomputed from the in-memory rows. |
 | **Screenshot (M-11–M-13)** | SW injects `ui.overlay` → user drags → overlay returns `{rect, innerWidth}` and removes itself, waits 2 animation frames → SW `captureVisibleTab(windowId, {format:'png'})` → `bitmap = createImageBitmap(await (await fetch(dataUrl)).blob())` → crop with `OffscreenCanvas` (scale = bitmap.width / innerWidth) → one transaction writes note + image + thumb + op. Rate-limit error from Chrome → toast "Too fast, try again". |
 | **Copy fallback (M-06–M-09)** | Offscreen document reads/writes the clipboard; see §8.3 for the permission hand-off and §11 isn't involved. Saves plain text only; toast is `Added to X notes: "<first words>…"` (offline: the §6.1 step 9 wording plus the same preview). Detail below. |
 | **Quick switcher (M-18)** | SW checks `runtime.getContexts({contextTypes:['POPUP']})`: a popup already open → post `{show:'switcher'}`; else set `popupIntent {view:'switcher'}` and call `action.openPopup()`. If `openPopup()` rejects: clear the intent; on a scriptable page inject the in-page switcher, drawn top right inside the page; where that's impossible, "!" badge + toast "Click the eazy-notes icon to switch notebooks" (R-2). While `sw/commands.ts` waits on the in-page switcher it calls a cheap extension API (`chrome.runtime.getPlatformInfo`) every ~20 s to reset Chrome's idle timer, and the in-page switcher closes itself silently after ~4 min with no pick (both intervals are named constants in `shared/constants.ts`); pages never message the SW. Known limit: a forced SW stop (crash, extension update) while it's open loses the pick. Picking sends `setActive`; the SW toasts "Now saving to X" in the tab that had focus, or sets the badge if it can't toast there. A hotkey-opened switcher closes the popup after pick/create; from the header dropdown it returns to the list. Esc closes the picker (switcher → close the popup; dropdown / Move to… → back to the list). |
 | **Background sync (M-37–M-47)** | Not user-triggered. Runner loop in §6.4. |
-| **Export (M-34)** | Popup → SW `export` → SW → offscreen `buildExport` (reads IDB, builds Markdown + zip, returns a blob URL; the zip is built with fflate's streaming `Zip` + `ZipPassThrough` into chunks, never one whole-zip buffer) → SW stores `{url, all}` under the session key `pendingExports[downloadId]` (§5.4) and calls `downloads.download` → on `downloads.onChanged` complete **or** interrupted, SW reads `pendingExports[downloadId]` (so it still works after an SW restart, e.g. while Chrome's Save As dialog is open), tells offscreen `{revoke: url}`, removes the entry and, for a completed all-notebooks export, sets `lastExportAt`. A note's stored `markdown` is used as-is when present, otherwise its plain text is Markdown-escaped; only `http`/`https` links are kept at any nesting depth (escape-aware), and autolinks, reference definitions and raw `<a href>` with other schemes are neutralised. Zip (store only) holds `notes.md` and `images/<noteId>.png`, linked from `notes.md` by relative path. Filename `eazy-notes/eazy-notes-<safe name or all>-YYYY-MM-DD.zip`; safe name removes `/\:*?"<>\|`, leading dots and trailing spaces. A running export keeps the offscreen document open until the SW reports the download finished. |
+| **Download (M-34, M-55)** | Popup → SW `export {notebookId, uninstall?}` (local copy) → SW → offscreen `buildExport` (reads IDB, builds Markdown + zip, returns a blob URL; the zip is built with fflate's streaming `Zip` + `ZipPassThrough` into chunks, never one whole-zip buffer) → SW stores `{url, all, uninstall?}` under the session key `pendingExports[downloadId]` (§5.4) and calls `downloads.download` → on `downloads.onChanged` complete **or** interrupted, SW reads `pendingExports[downloadId]` (so it still works after an SW restart, e.g. while Chrome's Save As dialog is open), tells offscreen `{revoke: url}` and removes the entry; on complete with `uninstall`, it calls `management.uninstallSelf({showConfirmDialog: true})`. A note's stored `markdown` is used as-is when present, otherwise its plain text is Markdown-escaped; only `http`/`https` links are kept at any nesting depth (escape-aware), and autolinks, reference definitions and raw `<a href>` with other schemes are neutralised. The zip (store only) holds one `<notebook>.md` per notebook (for all notebooks: each notebook with notes; names made safe and unique, "Notes (2)") and `images/<noteId>.png`, linked by relative path. Filename `eazy-notes/eazy-notes-<safe name or all>-YYYY-MM-DD.zip`; safe name removes `/\:*?"<>\|`, leading dots and trailing spaces. **Google Docs copy:** Popup → SW `exportDocs {notebookId}` → needs Google connected and `driveSync` on → for each chosen notebook with a `docId`, Drive `files/{id}/export` as .docx (`drive.file` covers it; Google's 10 MB export limit → `docs-too-big`, a network failure → `offline`) → base64 to offscreen `buildDocsExport {files}` → one .docx blob, or a zip for several → `eazy-notes/<name>-YYYY-MM-DD.docx` or `eazy-notes/eazy-notes-all-google-docs-YYYY-MM-DD.zip`, finished like a local copy. A running download keeps the offscreen document open until the SW reports it finished. |
 | **Scheduled work** | `chrome.alarms`: `sync` only (next backoff time; also 30-min Drive-full recheck). Sweep (housekeeping) has no alarm: it runs on `runtime.onStartup` and on popup open (`sweep` message), never on every SW wake, because it scans every note row and would add DB work to each cold save (R-9); deleted notes are already hidden by `deletedAt`. No other background jobs. |
 
 **Copy fallback detail (M-06–M-09).**
@@ -693,10 +695,10 @@ type AppErrorShape = { code: ErrorCode; message: string; retryable: boolean };
 | Notebooks | `setActive`, `createNotebook`, `renameNotebook`, `deleteNotebook` | Name rules + uniqueness enforced in the SW and by the `byNameKey` unique index. Inbox guarded. |
 | Notes | `moveNote`, `deleteNote`, `undoDelete`, `sweep`, `refreshBadge` | `undoDelete` valid ≤ 5 s after delete. |
 | Sync | `retryNote`, `retryNow`, `dismissNotice` | `dismissNotice {noticeId}` removes that entry from `notices` (the SW is the only writer); an unknown id is a no-op. `retryNote` re-adds the op with a new `seq` (end of the Doc, M-42). `retryNow` clears pause/backoff and kicks. |
-| Google | `connectGoogle`, `disconnectGoogle` | Interactive auth must start from a user click → sent from popup/welcome only. |
-| Export / support | `export`, `getDebugInfo` | `getDebugInfo` returns a structured `DebugInfo` object (`version` plus the §14 Debug info fields), never note content, titles, URLs or tokens. The popup turns it into text (pretty-printed JSON) for "Copy debug info", so new fields need no popup change. |
-| SW → offscreen | `clipboardRead`, `clipboardWrite`, `buildExport`, `revoke` | Offscreen accepts messages only from the SW (`sender.url` is the SW script). The request and reply types (`OffscreenRequest`/`OffscreenReply`) live in `shared/messages.ts`: `sw/` and `offscreen/` may not import each other (§4.3). |
-| SW → page | `probe()`, `capture()`, `capture.copy()`, `ui.toast(text, secondLine?)`, `ui.overlay()` | Injected functions; args are plain data. |
+| Google | `connectGoogle`, `disconnectGoogle`, `setDriveSync {on}` | Interactive auth must start from a user click → sent from popup/welcome only. |
+| Export / support | `export {notebookId, uninstall?}`, `exportDocs {notebookId}`, `getDebugInfo` | `getDebugInfo` returns a structured `DebugInfo` object (`version` plus the §14 Debug info fields), never note content, titles, URLs or tokens. The popup turns it into text (pretty-printed JSON) for "Copy debug info", so new fields need no popup change. |
+| SW → offscreen | `clipboardRead`, `clipboardWrite`, `buildExport`, `buildDocsExport`, `revoke` | Offscreen accepts messages only from the SW (`sender.url` is the SW script). The request and reply types (`OffscreenRequest`/`OffscreenReply`) live in `shared/messages.ts`: `sw/` and `offscreen/` may not import each other (§4.3). |
+| SW → page | `probe()`, `capture()`, `capture.copy()`, `ui.toast(text, secondLine?, visibleMs?)`, `ui.overlay()` | Injected functions; args are plain data and never `undefined` (Chrome refuses it), so an absent second line is sent as `''`. Save toasts stay 4 s, error toasts 5 s. |
 | SW → pages (broadcast) | `{changed: string[] \| 'all'}`, `{show: 'switcher'}` | |
 | Port `grant` | popup → SW: `requesting`, `denied` | See §8.3. |
 
@@ -715,6 +717,7 @@ All through `google/client.ts`: `Authorization: Bearer`, `AbortSignal.timeout(25
 | Share / unshare | `POST drive/v3/files/{id}/permissions` `{type:'anyone', role:'reader'}`; `DELETE drive/v3/files/{id}` |
 | Read Doc | `GET docs/v1/documents/{id}?fields=…`: `revisionId` (cheap check); `revisionId,documentStyle,body.content(startIndex,endIndex,paragraph(elements(startIndex,endIndex,textRun(content))))` (end state); `namedRanges` (lost-reply check); `revisionId,namedRanges,body.content(startIndex,endIndex,paragraph(elements(startIndex,endIndex,textRun(content))))` (remove; the write uses `requiredRevisionId`) |
 | Write Doc | `POST docs/v1/documents/{id}:batchUpdate` with `writeControl.requiredRevisionId` |
+| Download Doc as .docx | `GET drive/v3/files/{id}/export?mimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document` (binary reply; 10 MB limit, `exportSizeLimitExceeded`) |
 | Revoke | `POST https://oauth2.googleapis.com/revoke` (token in form body) |
 
 ---
@@ -823,9 +826,9 @@ PRD defines one role, **User**, who can do everything. There is no role field an
 | Permission | Needed for | Install warning |
 |---|---|---|
 | `storage`, `unlimitedStorage` | Notes, images, settings (M-10, "No limit"); `unlimitedStorage` removes Chrome's 10 MB default quota | No |
-| `contextMenus` | "Save to eazy-notes" (M-02) | No |
+| `contextMenus` | "Save to eazy-notes" and its per-notebook submenu (M-02) | No |
 | `activeTab`, `scripting` | Probe, capture, toast, screenshot layer in the gesture's tab only (M-01, M-11, M-22) | No |
-| `downloads` | Zip export (M-34) | "Manage your downloads" |
+| `downloads` | Local copy zip and Google Docs copy downloads (M-34) | "Manage your downloads" |
 | `identity` + `oauth2.scopes: drive.file` | Google sign-in (M-36) | No (Google's consent screen) |
 | `alarms` | Retries after SW sleep / restart (M-41) | No |
 | `notifications` | Sync alerts (M-53) | "Display notifications" |
@@ -835,6 +838,8 @@ PRD defines one role, **User**, who can do everything. There is no role field an
 Icons: manifest `icons` and `action.default_icon` both point to `icons/icon-{16,32,48,128}.png`, copied by `scripts/build.ts` from `src/icons/`. Notifications need a loadable `iconUrl` (§14), so without them no alert could show. No permission is involved.
 
 Manifest commands: `save-selection` (Ctrl/⌘+Shift+X), `screenshot` (Ctrl/⌘+Shift+S), `switch-notebook` (Ctrl/⌘+Shift+Y), `_execute_action` (no default key; the user can set one).
+
+`management.uninstallSelf` (Remove extension, M-55) needs no permission.
 
 No host permissions, no content scripts. If prototype check 4 shows Google API `fetch` needs one, add `https://www.googleapis.com/*` only, and update the store permission reasons (M-50).
 
@@ -926,10 +931,11 @@ Docs replies carry no `errors[0].reason`, so the classifier keys them on `apiSta
 | Conflict resolution | **There is no two-way conflict**: Docs never flow back (D-18). The only "conflicts" are (a) the user editing the Doc between our reads and writes → `requiredRevisionId` rejects the write → refetch end state and rebuild; (b) a move whose source text the user edited or deleted → leave the old Doc alone and still append to the new one (Key rules). |
 | Duplicates after lost replies | Before re-running an append that has `attempts > 0`, `kills > 0` or a `lastReason` (it may have reached Google), look for its named range in the Doc; found → mark synced (P-14). |
 | Crash / restart mid-op | `running` was persisted → on SW start, `kills++` and treated as transient. Screenshots left public are deleted from `pendingDriveFiles` at the next run. |
-| What the user sees offline | Each new note shows ⏳ "Waiting to sync"; header "Offline · N waiting". No alerts (they're only for ⚠ and Drive full). |
-| What the user sees during sync | Header "Syncing N…"; rows flip ⏳ → ✓ live via BroadcastChannel. |
-| Not connected | Notes are `pending` with "will sync when you connect"; backup reminder shown (M-35). The header always shows the state with **Connect**, also when N = 0 (then "Not connected"). |
-| Not connected: banner and badge | While `google.status` is `disconnected` or `reconnect` and at least 1 note is `pending` (waiting), `list.ts` shows a non-dismissible warning banner "Please connect your Google account. N notes are waiting to be saved to Google Docs." with **Connect** (not a `notices` entry: it is derived from status and queue count, so it vanishes when either changes). The toolbar icon shows the same persistent "!" (M-29, M-53). One SW watcher, `watchNotConnectedBadge()`, called at top level in `src/sw/index.ts`, owns it. "Waiting" means a non-failed `append` op exists in the queue. It sets the global badge text "!" when the condition holds and, when it doesn't, clears the text only if it set it earlier (recorded as the `notConnectedBadge` session key, §5.4), so a sync-alert "!" is never cleared by it. It listens on the `db` BroadcastChannel (queue and note changes) and on `chrome.storage.onChanged` for `google` (status changes), refreshes at SW start, and also runs on the popup's `refreshBadge` message after the popup clears the alert "!" on open. Alert badge writes and not-connected badge writes share one serial queue. The popup never decides the badge itself. |
+| What the user sees offline | Each new note shows ⏳ "Waiting to sync"; Drive card "Offline · N notes waiting" plus the queued-up warning bar. No alerts (they're only for ⚠ and Drive full). |
+| What the user sees during sync | Drive card "Saving N notes to Google Docs…"; rows flip ⏳ → ✓ live via BroadcastChannel. |
+| Not connected | Notes are `pending`. The Drive card always shows the state with **Connect**: "Not connected" when nothing waits, "Not connected · N notes waiting" otherwise. |
+| Drive sync off (M-54) | `driveSync: false`: the runner doesn't run, notes stay `pending`, the not-connected "!" isn't set, and the Drive card says "Paused · notes are saved on this computer only". Turning it on kicks the runner. |
+| Not connected: banner and badge | While `google.status` is `disconnected` or `reconnect` and at least 1 note is `pending` (waiting), `header.ts` shows a non-dismissible warning bar "Saving to Google Docs is queued up. Please connect your Google account." with **Connect** (not a `notices` entry: it is derived from status and queue count, so it vanishes when either changes; offline gives "…Please connect to the Internet." with **Retry now**). The toolbar icon shows the same persistent "!" (M-29, M-53). One SW watcher, `watchNotConnectedBadge()`, called at top level in `src/sw/index.ts`, owns it. "Waiting" means a non-failed `append` op exists in the queue. It sets the global badge text "!" when the condition holds and, when it doesn't, clears the text only if it set it earlier (recorded as the `notConnectedBadge` session key, §5.4), so a sync-alert "!" is never cleared by it. It listens on the `db` BroadcastChannel (queue and note changes) and on `chrome.storage.onChanged` for `google` (status changes), refreshes at SW start, and also runs on the popup's `refreshBadge` message after the popup clears the alert "!" on open. Alert badge writes and not-connected badge writes share one serial queue. The popup never decides the badge itself. |
 | Access lost (reconnect) | The header line always starts "Reconnect Google". The only stored reason is the wrong-account email (`google.wrongAccountEmail`, set by the §8.2 account check): when set, the wrong-account text follows; other auth failures show no reason, and no other reason is stored. |
 
 ---
@@ -977,7 +983,7 @@ The extension has no runtime config and no `.env` at runtime. Values are injecte
 | Area | Target | How the design meets it |
 |---|---|---|
 | **Save speed** | Toast < 200 ms normal, < 300 ms copy fallback (D-28); a saved note shows in an open popup within 0.2 s | SW ≤ 150 KB; Turndown only in the page bundle; one IDB transaction; toast injected right after commit; sync never awaited; offscreen document created in parallel with the probe when a fallback is likely; the popup updates on BroadcastChannel `{changed}`. Measured in Playwright (cold and warm SW). |
-| **Popup speed** | Opens and shows notes < 300 ms with 5,000 text notes + 500 images (NFR-6) | No framework; image bytes in a separate store; thumbnails (~240 px) loaded lazily per visible row; the first page (100 rows) is read from a reverse index cursor (`byCreated` / `byNotebookCreated`) and rendered before the rest of the notes load in the background for search, filters and counts. Because the first transaction on a large database is slow on every open (150–250 ms), the popup paints in three steps: (1) the SW-written `listSnapshot` session key (§5.4) when it matches the current view (its notebook equals the stored active notebook; not for the 'failed' filter; not during a search), (2) the IndexedDB first page, reconciled into the same rows, (3) the full load. Thumbnails, counts, the connect banner, the header's Doc link and notebook notices wait for IndexedDB; thumbnail boxes reserve their size in `popup.html` / `noteRow.ts` so rows don't jump, and `popup/main.ts` starts opening the database at once as a warm-up. Measured in Playwright with a seeded fixture. |
+| **Popup speed** | Opens and shows notes < 300 ms with 5,000 text notes + 500 images (NFR-6) | No framework; image bytes in a separate store; thumbnails (~240 px) loaded lazily per visible row; the first page (100 rows) is read from a reverse index cursor (`byCreated` / `byNotebookCreated`) and rendered before the rest of the notes load in the background for search, filters and counts. Because the first transaction on a large database is slow on every open (150–250 ms), the popup paints in three steps: (1) the SW-written `listSnapshot` session key (§5.4) when it matches the current view (its notebook equals the stored active notebook; only for the `'active'` and `'all'` filters; not during a search), (2) the IndexedDB first page, reconciled into the same rows, (3) the full load. Thumbnails, counts, the connect banner, the header's Doc link and notebook notices wait for IndexedDB; thumbnail boxes reserve their size in `popup.html` / `noteRow.ts` so rows don't jump, and `popup/main.ts` starts opening the database at once as a warm-up. Measured in Playwright with a seeded fixture. |
 | **Screenshot accuracy** | Pixel-exact at 100/125/150/200% scaling and non-100% zoom (M-12) | `scale = bitmap.width / innerWidth`; overlay removed and two rAFs awaited before capture; crop math in pure `crop.ts`, unit-tested; e2e at 150% zoom. |
 | **Durability** | Zero lost saves, including two tabs at once and crashes (NFR-5) | Single writer; atomic note+op transaction; persisted queue state; idempotent ops with lost-reply check; cleanup list. |
 | **Sync throughput** | Stay under Docs quotas (~60 writes/min; NFR-11) | Token bucket ~1 write/s, ~5 reads/s; `docCache` avoids full Doc reads. |
@@ -1029,7 +1035,6 @@ Pure functions, table-driven, exhaustive at boundaries:
 - Notebook delete: notes to Inbox, Doc links cleared, renames dropped, Inbox becomes active.
 - Image flow + crash between upload and delete → cleanup on next run.
 - Sync alerts: none for transient, one on reaching the limit, one per driveFull pause; never contain note content.
-- Backup reminder reset only by all-notebooks export.
 - Grant flow: popup closed before vs after `requesting`; 60 s expiry.
 - Migrations from previous-version fixtures.
 
@@ -1181,14 +1186,14 @@ Prototype items are R-1…R-25 below; T-2.2 and T-2.3 run them. Every fallback i
 | M-25 | `noteRow.ts` source link (http/https/file only) | |
 | M-26 | `deleteNote` / `undoDelete`, `deletedAt`, `deletedOp`, `sweep`, status slot | |
 | M-27 | In-memory search in `list.ts` | |
-| M-28 | `listFilter`, `notes.sync` | |
-| M-29 | `header.ts`, `google` state, queue counts | |
-| M-30 | `header.ts` links from `notebooks.docId`, `google.folderId` | |
+| M-28 | `listFilter` (`normalizeFilter`), `notes.sync`, flat filter in `list.ts` | |
+| M-29 | `header.ts` (top bar, inline New notebook form, Drive card, warning bar), `google` state, queue counts | |
+| M-30 | `header.ts` links from `notebooks.docId`, `google.folderId`, `driveSync` (greyed out with `aria-disabled`) | |
 | M-31 | `list.ts` empty states, `commands.getAll()` via `copy.ts` | |
-| M-32 | Popup CSS `prefers-color-scheme` tokens | |
+| M-32 | One dark theme in `popup.html` and `welcome.html`; footer credit in `popup/main.ts` (`DEVELOPER_URL`) | |
 | M-33 | Popup – settings (`settings.ts`), `commands.getAll()`, `tabs.create('chrome://extensions/shortcuts')` | |
-| M-34 | `export` message, `offscreen/export.ts` (fflate), `chrome.downloads` | |
-| M-35 | `lastExportAt`, backup banner in `list.ts` | |
+| M-34 | `export` / `exportDocs` messages, `downloadDialog.ts`, `offscreen/export.ts` (fflate), `google/drive.ts` `exportDocx`, `chrome.downloads` | |
+| M-35 | Removed 2026-12-29 (no backup reminder) | |
 | M-36 | `google/auth.ts`, manifest `oauth2` `drive.file` | |
 | M-37 | `google/drive.ts` ensureFolder on connect, ensureDoc on first append | |
 | M-38 | Discovery by `appProperties` and name (§6.4, §7.4) | Prototype R-7 |
@@ -1201,11 +1206,13 @@ Prototype items are R-1…R-25 below; T-2.2 and T-2.3 run them. Every fallback i
 | M-45 | `disconnectGoogle` (§8.4) | |
 | M-46 | Classifier recreate class, `notices` | |
 | M-47 | `buildAppend` size check, `notices` | Characters only (R-12) |
-| M-48 | `welcome/` (reuses Settings components), `onInstalled` | |
+| M-48 | `welcome/` (three steps; reuses `googleSection`, `fallbackSwitch`), `onInstalled` | |
 | M-49 | `site/` privacy policy on GitHub Pages | |
 | M-50 | Store listing (outside the codebase), §9.4 permission reasons, manifest snapshot test | |
 | M-51 | `SUPPORT_URL` in Settings and listing | |
 | M-52 | `getDebugInfo`, `errorLog` | |
-| M-53 | `sw/alerts.ts`: `chrome.notifications`, badge, `pendingAlerts`, `watchNotConnectedBadge()` | |
+| M-53 | `sw/alerts.ts`: `chrome.notifications`, badge, `pendingAlerts`, `watchNotConnectedBadge()` (no "!" while `driveSync` is off) | |
+| M-54 | `driveSync` key, `setDriveSync` message, `runner.ts` `mayRun()`, Drive card switch | |
+| M-55 | Settings Remove card, `choiceDialog.ts`, `export {uninstall: true}`, `management.uninstallSelf` | |
 
 **Gaps:** none in the design. Coverage of M-06, M-08, M-18, M-19, M-38 and M-40 depends on prototype results (R-1–R-7), each with an accepted fallback except M-40 (R-5), which has no fallback within the PRD's no-server rule; R-5 passed in T-2.3. M-49 and M-50 are release work rather than code; the architecture provides the hosting (`site/`) and the inputs (permission table, privacy guarantees) they need.

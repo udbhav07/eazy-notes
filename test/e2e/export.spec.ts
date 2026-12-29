@@ -2,7 +2,7 @@ import type { BrowserContext, Page, Worker } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { expect, test } from './fixtures.ts';
 
-// Export as one zip and the backup reminder (M-34, M-35). Chrome's downloads run for real; the
+// Export as one zip (M-34). Chrome's downloads run for real; the
 // test records the zip bytes just before they are handed to `downloads.download`.
 
 const T0 = new Date(2026, 0, 15, 12).getTime();
@@ -94,24 +94,23 @@ async function openExport(context: BrowserContext, extensionId: string): Promise
 const captured = (worker: Worker): Promise<Captured[]> =>
   worker.evaluate(() => (globalThis as unknown as { captured: Captured[] }).captured);
 
-test('exports all notebooks as one zip, revokes the URL and resets the reminder', async ({
-  context,
-  extensionId,
-}) => {
+test('exports all notebooks as one zip and revokes the URL', async ({ context, extensionId }) => {
   const worker = await readyWorker(context);
   const png = await seed(worker);
   const page = await openExport(context, extensionId);
-  await expect(page.getByText('Last backup: Never')).toBeVisible();
+  await expect(page.getByText(/^Last backup/)).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Export now' }).click();
+  await page.getByRole('button', { name: 'Download…' }).click();
+  await page.getByRole('button', { name: /^Local copy/ }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect.poll(async () => (await captured(worker)).length).toBe(1);
   const [zip] = await captured(worker);
   expect(zip!.filename).toMatch(/^eazy-notes\/eazy-notes-all-\d{4}-\d{2}-\d{2}\.zip$/);
 
   const files = unzipSync(new Uint8Array(zip!.bytes));
-  expect(Object.keys(files).sort()).toEqual(['images/shot.png', 'notes.md']);
+  expect(Object.keys(files).sort()).toEqual(['Inbox.md', 'SideNotes.md', 'images/shot.png']);
   expect(Array.from(files['images/shot.png']!)).toEqual(png);
-  const markdown = strFromU8(files['notes.md']!);
+  const markdown = strFromU8(files['Inbox.md']!) + strFromU8(files['SideNotes.md']!);
   expect(markdown).toContain('# Inbox');
   expect(markdown).toContain('# Side/Notes');
   expect(markdown).toContain('\\*star\\*');
@@ -120,10 +119,7 @@ test('exports all notebooks as one zip, revokes the URL and resets the reminder'
   expect(markdown).toContain('![Screenshot](images/shot.png)');
   expect(markdown).toContain('<https://example.com/a>');
 
-  await expect
-    .poll(() => worker.evaluate(() => chrome.storage.local.get('lastExportAt')))
-    .toEqual({ lastExportAt: expect.any(Number) });
-  await expect(page.getByText('Last backup: today')).toBeVisible();
+  await expect(page.getByText('Download started')).toBeVisible();
   await expect
     .poll(() =>
       worker.evaluate(
@@ -138,23 +134,23 @@ test('exports all notebooks as one zip, revokes the URL and resets the reminder'
     .toBe('revoked');
 });
 
-test('a one-notebook export holds only that notebook and leaves the reminder alone', async ({
-  context,
-  extensionId,
-}) => {
+test('a one-notebook export holds only that notebook', async ({ context, extensionId }) => {
   const worker = await readyWorker(context);
   await seed(worker);
   const page = await openExport(context, extensionId);
-  await page.getByRole('combobox', { name: 'Export' }).selectOption({ label: 'Side/Notes' });
-  await page.getByRole('button', { name: 'Export now' }).click();
+  await page.getByRole('combobox', { name: 'Downloads' }).selectOption({ label: 'Side/Notes' });
+  await page.getByRole('button', { name: 'Download…' }).click();
+  await expect(page.getByRole('dialog', { name: 'Download Side/Notes notebook' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Google Docs copy/ })).toBeDisabled();
+  await page.getByRole('button', { name: /^Local copy/ }).click();
   await expect.poll(async () => (await captured(worker)).length).toBe(1);
   const [zip] = await captured(worker);
   expect(zip!.filename).toMatch(/^eazy-notes\/eazy-notes-SideNotes-\d{4}-\d{2}-\d{2}\.zip$/);
   const files = unzipSync(new Uint8Array(zip!.bytes));
-  const markdown = strFromU8(files['notes.md']!);
+  const markdown = strFromU8(files['SideNotes.md']!);
   expect(markdown).toContain('side note');
   expect(markdown).not.toContain('# Inbox');
-  expect(Object.keys(files)).toEqual(['notes.md']);
+  expect(Object.keys(files)).toEqual(['SideNotes.md']);
 
   await expect
     .poll(() =>
@@ -168,56 +164,4 @@ test('a one-notebook export holds only that notebook and leaves the reminder alo
       ),
     )
     .toBe('revoked');
-  expect(await worker.evaluate(() => chrome.storage.local.get('lastExportAt'))).toEqual({});
-  await expect(page.getByText('Last backup: Never')).toBeVisible();
-});
-
-test('highlights the reminder after 7 days in Settings and in the list banner', async ({
-  context,
-  extensionId,
-}) => {
-  const worker = await readyWorker(context);
-  const page = await openExport(context, extensionId);
-  const line = page.getByText(/^Last backup:/);
-  await expect(line).toHaveClass(/due/);
-
-  await worker.evaluate(() =>
-    chrome.storage.local.set({ lastExportAt: Date.now() - 3 * 86_400_000 }),
-  );
-  await expect(line).toHaveText('Last backup: 3 days ago');
-  await expect(line).not.toHaveClass(/due/);
-
-  await worker.evaluate(() =>
-    chrome.storage.local.set({ lastExportAt: Date.now() - 8 * 86_400_000 }),
-  );
-  await expect(line).toHaveClass(/due/);
-
-  // Still shown in Settings while Google is connected.
-  await worker.evaluate(() =>
-    chrome.storage.local.set({ google: { status: 'connected', email: 'a@b.c' } }),
-  );
-  await expect(line).toBeVisible();
-});
-
-test('the note list shows the backup reminder only while Google is not connected', async ({
-  context,
-  extensionId,
-}) => {
-  const worker = await readyWorker(context);
-  await seed(worker);
-  const page = await context.newPage();
-  await page.goto(`chrome-extension://${extensionId}/popup.html`);
-  const banner = page.locator('.banner').filter({ hasText: 'Last backup: Never' });
-  await expect(banner).toHaveClass(/due/);
-
-  await banner.getByRole('button', { name: 'Export now' }).click();
-  await expect.poll(async () => (await captured(worker)).length).toBe(1);
-  await expect(page.locator('.banner').filter({ hasText: 'Last backup: today' })).not.toHaveClass(
-    /due/,
-  );
-
-  await worker.evaluate(() =>
-    chrome.storage.local.set({ google: { status: 'connected', email: 'a@b.c' } }),
-  );
-  await expect(page.locator('.banner')).toHaveCount(0);
 });

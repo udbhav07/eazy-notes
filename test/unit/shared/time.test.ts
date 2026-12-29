@@ -1,19 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daysSince, localIsoDate } from '../../../src/shared/time.ts';
-
-const DAY_MS = 86_400_000;
-
-describe('daysSince', () => {
-  it.each([
-    [0, 0],
-    [DAY_MS - 1, 0],
-    [DAY_MS, 1],
-    [7 * DAY_MS + 5, 7],
-    [-DAY_MS, 0],
-  ])('%i ms elapsed → %i days', (elapsed, days) => {
-    expect(daysSince(1_000_000, 1_000_000 + elapsed)).toBe(days);
-  });
-});
+import { localIsoDate } from '../../../src/shared/time.ts';
 
 describe('localIsoDate', () => {
   it('formats the local date with zero padding', () => {

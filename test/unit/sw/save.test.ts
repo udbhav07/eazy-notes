@@ -4,13 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CaptureResult } from '../../../src/page/capture.ts';
 import { probe, type ProbeFacts } from '../../../src/page/probe.ts';
 import { toast } from '../../../src/page/ui.ts';
-import { DB_NAME, INBOX_ID } from '../../../src/shared/constants.ts';
+import { DB_NAME, ERROR_TOAST_MS, INBOX_ID } from '../../../src/shared/constants.ts';
 import { getQueueHead, listNotes } from '../../../src/shared/db.ts';
 import { createNotebook } from '../../../src/shared/db.write.ts';
 import type { Notebook } from '../../../src/shared/types.ts';
 
 const runner = vi.hoisted(() => ({ kick: vi.fn() }));
 vi.mock('../../../src/sw/sync/runner.ts', () => runner);
+const menu = vi.hoisted(() => ({ refreshSaveMenuLater: vi.fn() }));
+vi.mock('../../../src/sw/menu.ts', () => menu);
 
 const { announceSaved, decide, saveFromMenu, saveSelection } =
   await import('../../../src/sw/save.ts');
@@ -331,7 +333,9 @@ describe('saveSelection', () => {
     captured = { plain };
     await saveSelection(TAB);
     expect(await listNotes()).toEqual([]);
-    expect(toasts).toEqual([['Nothing selected']]);
+    expect(toasts).toEqual([
+      ['Nothing selected. Highlight some text first, then press the shortcut.', '', ERROR_TOAST_MS],
+    ]);
     expect(runner.kick).not.toHaveBeenCalled();
   });
 
@@ -339,7 +343,9 @@ describe('saveSelection', () => {
     probeFrames = [frame(0, { hasFocus: true, isPassword: true, activeTag: 'INPUT' })];
     await saveSelection(TAB);
     expect(injections().some((injection) => injection.files)).toBe(false);
-    expect(toasts).toEqual([['Nothing selected']]);
+    expect(toasts).toEqual([
+      ['Nothing selected. Highlight some text first, then press the shortcut.', '', ERROR_TOAST_MS],
+    ]);
   });
 
   it('shows only the "!" badge on a restricted page and injects nothing', async () => {
@@ -359,14 +365,20 @@ describe('saveSelection', () => {
     captureFails = true;
     await saveSelection(TAB);
     expect(await listNotes()).toEqual([]);
-    expect(toasts).toEqual([["Couldn't read the selection. Try again."]]);
+    expect(toasts).toEqual([["Couldn't read the selection. Try again.", '', ERROR_TOAST_MS]]);
   });
 
   it('shows the error toast and rethrows an unexpected failure, reporting no success', async () => {
     const failure = new Error('disk full');
     chrome.storage.local.get = () => Promise.reject(failure);
     await expect(saveSelection(TAB)).rejects.toBe(failure);
-    expect(toasts).toEqual([['Something went wrong. Try again.']]);
+    expect(toasts).toEqual([
+      [
+        'Something went wrong. Try again. If it keeps happening, use Copy debug info in Settings and contact Support.',
+        '',
+        ERROR_TOAST_MS,
+      ],
+    ]);
     expect(runner.kick).not.toHaveBeenCalled();
   });
 });
@@ -377,7 +389,9 @@ describe('error reporting', () => {
     chrome.runtime.getPlatformInfo = () => Promise.reject(new Error('no platform'));
     captured = { plain: ' ' };
     await saveSelection(TAB);
-    expect(toasts).toEqual([['Nothing selected']]);
+    expect(toasts).toEqual([
+      ['Nothing selected. Highlight some text first, then press the shortcut.', '', ERROR_TOAST_MS],
+    ]);
   });
 
   it('does nothing for a tab without an ID', async () => {
@@ -402,6 +416,23 @@ describe('saveFromMenu', () => {
     expect(toasts).toEqual([['Added to Inbox notes']]);
   });
 
+  it('saves to the notebook picked under "Save to ▸", leaving the active one alone', async () => {
+    await createNotebook(notebook('nb-react', 'React'));
+    probeFrames = [frame(0, { selLen: 3 })];
+    await saveFromMenu(info({ frameId: 0, selectionText: 'Hello world' }), TAB, 'nb-react');
+    expect((await listNotes())[0]?.notebookId).toBe('nb-react');
+    expect(toasts).toEqual([['Added to React notes']]);
+    expect(storage.get('activeNotebookId')).toBe(INBOX_ID);
+  });
+
+  it('refuses a "Save to ▸" pick whose notebook was deleted, and refreshes the menu', async () => {
+    probeFrames = [frame(0, { selLen: 3 })];
+    await saveFromMenu(info({ frameId: 0, selectionText: 'Hello world' }), TAB, 'nb-gone');
+    expect(await listNotes()).toEqual([]);
+    expect(toasts).toEqual([['This notebook no longer exists', '', ERROR_TOAST_MS]]);
+    expect(menu.refreshSaveMenuLater).toHaveBeenCalledOnce();
+  });
+
   it("saves Chrome's selectionText when the frame can't be scripted", async () => {
     probeFails = true;
     captureFails = true;
@@ -421,7 +452,9 @@ describe('saveFromMenu', () => {
     probeFrames = [frame(0, { hasFocus: true, isPassword: true, activeTag: 'INPUT' })];
     await saveFromMenu(info({ selectionText: 'hunter2' }), TAB);
     expect(await listNotes()).toEqual([]);
-    expect(toasts).toEqual([['Nothing selected']]);
+    expect(toasts).toEqual([
+      ['Nothing selected. Highlight some text first, then press the shortcut.', '', ERROR_TOAST_MS],
+    ]);
   });
 });
 
@@ -429,11 +462,20 @@ describe('announceSaved offline wording', () => {
   const nb = (name: string) => ({ id: 'nb', name }) as Notebook;
   const offline = () => vi.stubGlobal('navigator', { onLine: false });
 
+  it('says the note stays on this computer while Drive sync is off', async () => {
+    storage.set('driveSync', false);
+    storage.set('google', { status: 'disconnected' });
+    await announceSaved(TAB_ID, nb('React'), 'n1');
+    expect(toasts).toEqual([
+      ["Added to React notes. Google Drive sync is off, so it's saved on this computer."],
+    ]);
+  });
+
   it('says it is queued when offline', async () => {
     offline();
     await announceSaved(TAB_ID, nb('React'), 'n1');
     expect(toasts).toEqual([
-      ['Added to queue, waiting for internet connection for saving to React notes'],
+      ['Added to React notes. Saving to Google Docs is queued up. Please connect to the Internet.'],
     ]);
   });
 
@@ -441,7 +483,9 @@ describe('announceSaved offline wording', () => {
     offline();
     await announceSaved(TAB_ID, nb('React'), 'n1', 'useEffect');
     expect(toasts).toEqual([
-      ['Added to queue, waiting for internet connection for saving to React notes: "useEffect"'],
+      [
+        'Added to React notes: "useEffect". Saving to Google Docs is queued up. Please connect to the Internet.',
+      ],
     ]);
   });
 
@@ -449,7 +493,9 @@ describe('announceSaved offline wording', () => {
     offline();
     await announceSaved(TAB_ID, nb('Meeting notes'), 'n1');
     expect(toasts).toEqual([
-      ['Added to queue, waiting for internet connection for saving to Meeting notes'],
+      [
+        'Added to Meeting notes. Saving to Google Docs is queued up. Please connect to the Internet.',
+      ],
     ]);
   });
 
@@ -462,7 +508,9 @@ describe('announceSaved offline wording', () => {
     storage.set('google', { status: 'reconnect' });
     await announceSaved(TAB_ID, nb('React'), 'n1', 'useEffect');
     expect(toasts).toEqual([
-      ['Added to queue, Please connect with google drive for saving to React notes: "useEffect"'],
+      [
+        'Added to React notes: "useEffect". Saving to Google Docs is queued up. Please connect your Google account.',
+      ],
     ]);
   });
 
@@ -470,7 +518,9 @@ describe('announceSaved offline wording', () => {
     storage.delete('google');
     await announceSaved(TAB_ID, nb('Meeting notes'), 'n1');
     expect(toasts).toEqual([
-      ['Added to queue, Please connect with google drive for saving to Meeting notes'],
+      [
+        'Added to Meeting notes. Saving to Google Docs is queued up. Please connect your Google account.',
+      ],
     ]);
   });
 
@@ -479,7 +529,9 @@ describe('announceSaved offline wording', () => {
     offline();
     await announceSaved(TAB_ID, nb('React'), 'n1');
     expect(toasts).toEqual([
-      ['Added to queue, Please connect with google drive for saving to React notes'],
+      [
+        'Added to React notes. Saving to Google Docs is queued up. Please connect your Google account.',
+      ],
     ]);
   });
 });

@@ -103,9 +103,13 @@ async function hasWaitingNote(): Promise<boolean> {
 }
 
 async function applyNotConnectedBadge(): Promise<void> {
-  const status = (await local.google.get())?.status ?? 'disconnected';
+  const [google, driveSync] = await Promise.all([local.google.get(), local.driveSync.get()]);
+  const status = google?.status ?? 'disconnected';
+  // With Drive sync paused, notes are meant to stay local, so nothing is wrong.
   const waiting =
-    status === 'disconnected' || status === 'reconnect' ? await hasWaitingNote() : false;
+    driveSync !== false && (status === 'disconnected' || status === 'reconnect')
+      ? await hasWaitingNote()
+      : false;
   const flag = (await session.notConnectedBadge.get()) === true;
   if (waiting) {
     // A "!" already showing is ours or a sync alert's; either way leave it. A cleared one is set again.
@@ -133,7 +137,9 @@ export function refreshNotConnectedBadge(): Promise<void> {
 export function watchNotConnectedBadge(): void {
   new BroadcastChannel(DB_CHANNEL).onmessage = () => void refreshNotConnectedBadge();
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && 'google' in changes) void refreshNotConnectedBadge();
+    if (area === 'local' && ('google' in changes || 'driveSync' in changes)) {
+      void refreshNotConnectedBadge();
+    }
   });
   void refreshNotConnectedBadge();
 }

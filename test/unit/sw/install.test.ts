@@ -3,6 +3,7 @@ import { deleteDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DB_NAME, INBOX_ID } from '../../../src/shared/constants.ts';
 import { getNotebook, listNotebooks } from '../../../src/shared/db.ts';
+import { createNotebook } from '../../../src/shared/db.write.ts';
 
 const services = vi.hoisted(() => ({
   sweep: vi.fn(),
@@ -13,8 +14,9 @@ vi.mock('../../../src/sw/notebooks.ts', () => ({ sweep: services.sweep }));
 vi.mock('../../../src/sw/google/auth.ts', () => ({ checkAccount: services.checkAccount }));
 vi.mock('../../../src/sw/sync/runner.ts', () => ({ kick: services.kick }));
 
-const { ensureInbox, migrateSettings, onInstalled, onStartup, SAVE_MENU_ID, SETTINGS_VERSION } =
+const { ensureInbox, migrateSettings, onInstalled, onStartup, SETTINGS_VERSION } =
   await import('../../../src/sw/install.ts');
+const { SAVE_MENU_ID } = await import('../../../src/sw/menu.ts');
 
 const UPDATE = { reason: 'update' } as chrome.runtime.InstalledDetails;
 const INSTALL = { reason: 'install' } as chrome.runtime.InstalledDetails;
@@ -92,6 +94,25 @@ describe('onInstalled', () => {
     await onInstalled(UPDATE);
     expect([...menus.values()]).toEqual([
       { id: SAVE_MENU_ID, title: 'Save to eazy-notes', contexts: ['selection'] },
+    ]);
+  });
+
+  it('adds a "Save to ▸" item per notebook once there are two, Inbox first, active one marked', async () => {
+    await onInstalled(UPDATE);
+    await createNotebook({ id: 'w', name: 'Work', nameKey: 'work', createdAt: 1, lastUsedAt: 1 });
+    await createNotebook({ id: 'a', name: 'Art', nameKey: 'art', createdAt: 1, lastUsedAt: 1 });
+    storage.set('activeNotebookId', 'w');
+    await onInstalled(UPDATE);
+    expect([...menus.values()]).toEqual([
+      { id: SAVE_MENU_ID, title: 'Save to eazy-notes', contexts: ['selection'] },
+      {
+        id: `save-to:${INBOX_ID}`,
+        parentId: SAVE_MENU_ID,
+        title: 'Inbox',
+        contexts: ['selection'],
+      },
+      { id: 'save-to:a', parentId: SAVE_MENU_ID, title: 'Art', contexts: ['selection'] },
+      { id: 'save-to:w', parentId: SAVE_MENU_ID, title: 'Work (current)', contexts: ['selection'] },
     ]);
   });
 

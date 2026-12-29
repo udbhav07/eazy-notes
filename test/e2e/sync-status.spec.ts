@@ -111,16 +111,18 @@ test('a waiting note shows Not connected, then syncs after Connect', async ({
   const page = await openPopup(context, extensionId);
 
   const line = page.locator('.status-line');
-  await expect(line).toHaveText('Inbox · Not connected · 1 will sync when you connect');
+  await expect(line).toHaveText('Not connected · 1 note waiting');
+  await expect(page.locator('.warn-text')).toHaveText(
+    'Saving to Google Docs is queued up. Please connect your Google account.',
+  );
   await expect(page.getByText('Waiting to sync')).toBeVisible();
 
   await page.getByRole('button', { name: 'Connect', exact: true }).first().click();
   await expect(page.getByText('Synced', { exact: true })).toBeVisible();
-  await expect(line).toHaveText('Inbox');
-  await expect(page.getByRole('link', { name: 'Open Inbox in Google Docs' })).toHaveAttribute(
-    'href',
-    /docs\.google\.com\/document\/d\/.+/,
-  );
+  await expect(line).toHaveText('Connected · all notes synced');
+  await expect(
+    page.getByRole('link', { name: 'Open Inbox notebook in Google Docs' }),
+  ).toHaveAttribute('href', /docs\.google\.com\/document\/d\/.+/);
   await expect(page.getByRole('link', { name: 'Open Drive folder' })).toBeVisible();
 });
 
@@ -141,7 +143,9 @@ test('a waiting note shows the persistent "!" and banner until Google connects',
   await expect.poll(badge).toBe('');
 
   await seed(worker, note('a'), true);
-  await expect(page.getByText('1 note is waiting to be saved to Google Docs.')).toBeVisible();
+  await expect(
+    page.getByText('Saving to Google Docs is queued up. Please connect your Google account.'),
+  ).toBeVisible();
   await expect.poll(badge).toBe('!');
 
   // Opening the popup clears the badge, then the SW sets it again.
@@ -165,7 +169,9 @@ test('a waiting note shows the persistent "!" and banner until Google connects',
     }) as typeof chrome.action.setBadgeText;
   });
   await second.goto(`chrome-extension://${extensionId}/popup.html`);
-  await expect(second.getByText('1 note is waiting', { exact: false })).toBeVisible();
+  await expect(
+    second.getByText('Saving to Google Docs is queued up. Please connect your Google account.'),
+  ).toBeVisible();
   // The popup clears the icon; the worker, not the popup, puts the "!" back.
   await expect
     .poll(() =>
@@ -183,7 +189,7 @@ test('a waiting note shows the persistent "!" and banner until Google connects',
   fake.revoked = false;
   await page.getByRole('button', { name: 'Connect', exact: true }).last().click();
   await expect(page.getByText('Synced', { exact: true })).toBeVisible();
-  await expect(page.getByText('is waiting to be saved')).toHaveCount(0);
+  await expect(page.getByText('Saving to Google Docs is queued up')).toHaveCount(0);
   await expect.poll(badge).toBe('');
 });
 
@@ -198,14 +204,16 @@ test('a failed note shows its reason, and Retry syncs it', async ({ context, ext
 
   await seed(worker, note('b', { sync: 'failed', syncReason: 'google-retry-limit' }), false);
   await expect(page.getByText("Couldn't sync after several tries")).toBeVisible();
-  await expect(page.locator('.status-line')).toHaveText("Inbox · 1 didn't sync");
+  await expect(page.locator('.status-line')).toHaveText(
+    "Connected · all notes synced · 1 didn't sync",
+  );
 
   const release = holdGoogle();
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(page.getByText('Waiting to sync')).toBeVisible();
   release();
   await expect(page.getByText('Synced', { exact: true })).toBeVisible();
-  await expect(page.locator('.status-line')).toHaveText('Inbox');
+  await expect(page.locator('.status-line')).toHaveText('Connected · all notes synced');
 });
 
 test('offline notes wait, then sync in order after Retry now', async ({ context, extensionId }) => {
@@ -220,7 +228,10 @@ test('offline notes wait, then sync in order after Retry now', async ({ context,
   await context.setOffline(true);
   await seed(worker, note('a', { plain: 'first note' }), true);
   await seed(worker, note('b', { plain: 'second note' }), true);
-  await expect(page.locator('.status-line')).toHaveText('Inbox · Offline · 2 waiting');
+  await expect(page.locator('.status-line')).toHaveText('Offline · 2 notes waiting');
+  await expect(page.locator('.warn-text')).toHaveText(
+    'Saving to Google Docs is queued up. Please connect to the Internet.',
+  );
 
   // Back online the popup kicks sync itself, so the button is not needed.
   const release = holdGoogle();
@@ -254,8 +265,8 @@ test('banners are dismissed one by one and focus moves on', async ({ context, ex
   await expect(dismiss).toBeFocused();
   await dismiss.click();
   await expect(dismiss).toHaveCount(0);
-  // The backup reminder is the banner left, so focus lands on its button.
-  await expect(page.getByRole('button', { name: 'Export now' })).toBeFocused();
+  // No banner is left, so focus lands on the search box.
+  await expect(page.getByLabel('Search notes')).toBeFocused();
 });
 
 /** Fires the browser's `online` event in the popup and returns the message types it sent meanwhile. */
@@ -282,12 +293,12 @@ test.describe('back online', () => {
       const worker = await useFake(context, createGoogleFake());
       const page = await openPopup(context, extensionId);
       // Set after the popup's own sync kick, which would pause an account the fake doesn't have.
-      await expect(page.locator('.status-line')).toHaveText('Inbox · Not connected');
+      await expect(page.locator('.status-line')).toHaveText('Not connected');
       await worker.evaluate((value) => chrome.storage.local.set({ google: value }), google);
       await expect(page.locator('.status-line')).toHaveText(
         google.status === 'connected' && 'pausedReason' in google
           ? /Google Drive is full/
-          : 'Inbox',
+          : 'Connected · all notes synced',
       );
       expect(await sentOnOnline(page)).toEqual(expected);
     });

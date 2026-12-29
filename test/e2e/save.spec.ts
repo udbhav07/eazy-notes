@@ -11,8 +11,9 @@ import { expect, test } from './fixtures.ts';
 
 const PAGES_DIR = resolve(import.meta.dirname, 'fixtures/pages');
 // A fresh profile has no Google account connected.
-const ADDED_TO_INBOX = 'Added to queue, Please connect with google drive for saving to Inbox notes';
-const NOTHING_SELECTED = 'Nothing selected';
+const ADDED_TO_INBOX =
+  'Added to Inbox notes. Saving to Google Docs is queued up. Please connect your Google account.';
+const NOTHING_SELECTED = 'Nothing selected. Highlight some text first, then press the shortcut.';
 
 let server: Server;
 let origin: string;

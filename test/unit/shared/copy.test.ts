@@ -5,7 +5,6 @@ import {
   copyKey,
   count,
   errorMessage,
-  lastBackup,
   movedTo,
   noNotesYet,
   notebookNotes,
@@ -117,9 +116,11 @@ describe('copy key', () => {
   it('is Ctrl+C, or ⌘C on a Mac', () => {
     expect(copyKey('other')).toBe('Ctrl+C');
     expect(copyKey('mac')).toBe('⌘C');
-    expect(pressCopyFirst('mac')).toBe('Press ⌘C first, or right-click → Save to eazy-notes');
+    expect(pressCopyFirst('mac')).toBe(
+      'This page hides selected text from extensions. To save it, press ⌘C to copy it, then press the save shortcut again. Or right-click → Save to eazy-notes.',
+    );
     expect(errorMessage('clipboard-stale', 'other')).toBe(
-      'Press Ctrl+C first, or right-click → Save to eazy-notes',
+      'This page hides selected text from extensions. To save it, press Ctrl+C to copy it, then press the save shortcut again. Or right-click → Save to eazy-notes.',
     );
   });
 });
@@ -143,13 +144,19 @@ describe('errorMessage', () => {
   });
 
   it('uses the PRD wording for fixed messages', () => {
-    expect(errorMessage('nothing-selected', 'other')).toBe('Nothing selected');
+    expect(errorMessage('nothing-selected', 'other')).toBe(
+      'Nothing selected. Highlight some text first, then press the shortcut.',
+    );
     expect(errorMessage('name-taken', 'other')).toBe('A notebook with this name already exists');
-    expect(errorMessage('capture-rate-limited', 'other')).toBe('Too fast, try again');
+    expect(errorMessage('capture-rate-limited', 'other')).toBe(
+      'Chrome allows about 2 screenshots a second. Wait a moment and try again.',
+    );
     expect(errorMessage('google-drive-full', 'other')).toBe(
       'Google Drive is full. Free space, then retry',
     );
-    expect(errorMessage('internal', 'other')).toBe('Something went wrong. Try again.');
+    expect(errorMessage('internal', 'other')).toBe(
+      'Something went wrong. Try again. If it keeps happening, use Copy debug info in Settings and contact Support.',
+    );
   });
 });
 
@@ -164,18 +171,12 @@ describe('counts', () => {
     expect(syncFailedAlert(1)).toBe("1 note didn't sync. Open eazy-notes to retry.");
     expect(syncFailedAlert(3)).toBe("3 notes didn't sync. Open eazy-notes to retry.");
   });
-
-  it('pluralises the backup reminder', () => {
-    expect(lastBackup(0)).toBe('Last backup: today');
-    expect(lastBackup(1)).toBe('Last backup: 1 day ago');
-    expect(lastBackup(8)).toBe('Last backup: 8 days ago');
-  });
 });
 
 describe('syncFailed', () => {
   it('builds the ⚠ row label', () => {
     expect(syncFailed('google-retry-limit')).toBe(
-      "Sync failed: Couldn't sync after several tries. Retry",
+      "Sync failed: Couldn't sync after several tries. Check your internet connection. Retry",
     );
   });
 });

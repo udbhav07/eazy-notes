@@ -1,7 +1,10 @@
-import { getNotebook } from '../shared/db.ts';
+import { getNotebook, listNotebooks } from '../shared/db.ts';
 import { AppError } from '../shared/errors.ts';
 import type { OffscreenReply, OffscreenRequest } from '../shared/messages.ts';
 import { local, session, type PendingExport } from '../shared/storage.ts';
+import { safeFileName, uniqueFileNames } from '../shared/names.ts';
+import { GoogleError, NetworkError } from './google/client.ts';
+import { exportDocx } from './google/drive.ts';
 import { localIsoDate } from '../shared/time.ts';
 
 const OFFSCREEN_URL = 'offscreen.html';
@@ -64,14 +67,6 @@ export const clipboardWrite = async (text: string): Promise<void> => {
   await sendToOffscreen({ target: 'offscreen', type: 'clipboardWrite', text });
 };
 
-/** Characters a file name can't hold (Architecture §6.3 "Export"), plus control characters. */
-// eslint-disable-next-line no-control-regex -- control characters are exactly what is removed
-const UNSAFE_FILE_NAME = /[/\\:*?"<>|\u0000-\u001F\u007F]/g;
-
-/** Notebook name made safe for a file name: no `/\:*?"<>|` or control characters, no leading dots, no trailing spaces. */
-export const safeFileName = (name: string): string =>
-  name.replace(UNSAFE_FILE_NAME, '').replace(/^\.+/, '').trimEnd();
-
 const revoke = (url: string): Promise<string> =>
   sendToOffscreen({ target: 'offscreen', type: 'revoke', url });
 
@@ -97,10 +92,10 @@ const takePending = (id: number): Promise<PendingExport | undefined> =>
 async function finishExport(id: number, state: 'complete' | 'interrupted'): Promise<void> {
   const running = await takePending(id);
   if (running === undefined) return;
-  try {
-    if (state === 'complete' && running.all) await local.lastExportAt.set(Date.now());
-  } finally {
-    await revoke(running.url);
+  await revoke(running.url);
+  // Settings → Remove: "Download all notes, then remove". Chrome still asks the user to confirm.
+  if (state === 'complete' && running.uninstall) {
+    await chrome.management.uninstallSelf({ showConfirmDialog: true });
   }
 }
 
@@ -108,21 +103,13 @@ const logFinishFailure = (error: unknown): void => {
   console.error('[sw] finishing the export failed', error);
 };
 
-/** Builds the zip for one notebook, or all of them for 'all', and starts its download (M-34). */
-export async function exportNotes(notebookId: string): Promise<void> {
-  const all = notebookId === 'all';
-  const notebook = all ? undefined : await getNotebook(notebookId);
-  if (!all && notebook === undefined) throw new AppError('export-failed');
-  const name = notebook === undefined ? 'all' : safeFileName(notebook.name) || 'notebook';
-  const url = await sendToOffscreen({ target: 'offscreen', type: 'buildExport', notebookId });
+/** Downloads a blob URL from the offscreen document and keeps it until the download ends. */
+async function startDownload(url: string, filename: string, entry: PendingExport): Promise<void> {
   let id: number;
   try {
-    id = await chrome.downloads.download({
-      url,
-      filename: `eazy-notes/eazy-notes-${name}-${localIsoDate(Date.now())}.zip`,
-    });
+    id = await chrome.downloads.download({ url, filename });
     // Kept in session storage: the service worker can stop while Chrome asks where to save.
-    await recordPending(id, { url, all });
+    await recordPending(id, entry);
   } catch (error) {
     console.error('[sw] starting the export download failed', error);
     await revoke(url).catch((failure: unknown) => {
@@ -139,6 +126,75 @@ export async function exportNotes(notebookId: string): Promise<void> {
   } catch (error) {
     logFinishFailure(error);
   }
+}
+
+/**
+ * Builds the zip for one notebook, or all of them for 'all', and starts its download (M-34).
+ * `uninstall` removes the extension once an all-notebooks download completes.
+ */
+export async function exportNotes(notebookId: string, uninstall = false): Promise<void> {
+  const all = notebookId === 'all';
+  const notebook = all ? undefined : await getNotebook(notebookId);
+  if (!all && notebook === undefined) throw new AppError('export-failed');
+  const name = notebook === undefined ? 'all' : safeFileName(notebook.name) || 'notebook';
+  const url = await sendToOffscreen({ target: 'offscreen', type: 'buildExport', notebookId });
+  await startDownload(url, `eazy-notes/eazy-notes-${name}-${localIsoDate(Date.now())}.zip`, {
+    url,
+    all,
+    ...(uninstall && all ? { uninstall: true as const } : {}),
+  });
+}
+
+/** Bytes as base64, in chunks so a large Doc doesn't overflow the argument list. */
+function toBase64(bytes: ArrayBuffer): string {
+  const view = new Uint8Array(bytes);
+  let binary = '';
+  for (let i = 0; i < view.length; i += 0x8000) {
+    binary += String.fromCharCode(...view.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+async function docxOf(docId: string): Promise<ArrayBuffer> {
+  try {
+    return await exportDocx(docId);
+  } catch (error) {
+    if (error instanceof GoogleError && error.reason === 'exportSizeLimitExceeded') {
+      throw new AppError('docs-too-big');
+    }
+    if (error instanceof NetworkError) throw new AppError('offline', true);
+    console.error('[sw] Docs export failed', error);
+    throw new AppError('export-failed');
+  }
+}
+
+/**
+ * Downloads the Google Docs copy (.docx) of one notebook, or a zip of every notebook's Doc for
+ * 'all'. Google converts the Doc, so it includes edits made in Docs. Needs Google connected and
+ * Drive sync on; notebooks without a Doc yet are left out.
+ */
+export async function exportDocs(notebookId: string): Promise<void> {
+  const [google, driveSync] = await Promise.all([local.google.get(), local.driveSync.get()]);
+  if (google?.status !== 'connected' || driveSync === false) {
+    throw new AppError('docs-unavailable');
+  }
+  const all = notebookId === 'all';
+  const notebooks = all
+    ? await listNotebooks()
+    : [await getNotebook(notebookId)].filter((notebook) => notebook !== undefined);
+  const withDocs = notebooks.filter((notebook) => notebook.docId !== undefined);
+  if (withDocs.length === 0) throw new AppError('docs-unavailable');
+  const names = uniqueFileNames(withDocs.map((notebook) => notebook.name));
+  const files: { name: string; base64: string }[] = [];
+  for (const [i, notebook] of withDocs.entries()) {
+    files.push({ name: `${names[i]}.docx`, base64: toBase64(await docxOf(notebook.docId ?? '')) });
+  }
+  const url = await sendToOffscreen({ target: 'offscreen', type: 'buildDocsExport', files });
+  const date = localIsoDate(Date.now());
+  const filename = all
+    ? `eazy-notes/eazy-notes-all-google-docs-${date}.zip`
+    : `eazy-notes/${names[0] ?? 'notebook'}-${date}.docx`;
+  await startDownload(url, filename, { url, all: false });
 }
 
 /** Revokes the export's blob URL once its download completes or is interrupted. */

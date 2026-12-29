@@ -158,11 +158,24 @@ async function recoverKilledOps(now: number): Promise<void> {
   }
 }
 
+/** Sync runs only while Google is connected and the user hasn't paused Drive sync. */
+async function mayRun(): Promise<boolean> {
+  const [google, driveSync] = await Promise.all([local.google.get(), local.driveSync.get()]);
+  return google?.status === 'connected' && driveSync !== false;
+}
+
+/** The Drive sync switch: off pauses sync, notes keep saving locally; on starts sync again. */
+export async function setDriveSync(on: boolean): Promise<void> {
+  await local.driveSync.set(on);
+  announce('all');
+  if (on) kick();
+}
+
 async function run(): Promise<void> {
-  if ((await local.google.get())?.status !== 'connected') return;
+  if (!(await mayRun())) return;
   await cleanupPendingFiles();
   await checkAccount(); // Pauses by itself (sets `status`) when the account differs or the grant is lost.
-  if ((await local.google.get())?.status !== 'connected') return;
+  if (!(await mayRun())) return;
   await recoverKilledOps(Date.now());
   const ctx: RunContext = { checkedDocs: new Set() };
   const recreated = new Set<number>();
@@ -192,8 +205,8 @@ async function releaseInterrupted(ctx: RunContext): Promise<void> {
 
 /** Runs the head op. Resolves true when the loop should look at the next head. */
 async function runHead(ctx: RunContext, recreated: Set<number>): Promise<boolean> {
-  // Checked before every op, so a disconnect stops the queue after the op in flight (§8.4).
-  if ((await local.google.get())?.status !== 'connected') return false;
+  // Checked before every op, so a disconnect or a paused Drive sync stops the queue after the op in flight (§8.4).
+  if (!(await mayRun())) return false;
   const head = await getQueueHead();
   if (!head) {
     await clearWake();

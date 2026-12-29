@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from '../../../src/page/ui.ts';
 
-const VISIBLE_MS = 2000;
+const VISIBLE_MS = 4000;
 const FADE_MS = 200;
 const FRAME_MS = 16;
 
@@ -84,7 +84,15 @@ describe('toast', () => {
     expect(hosts()).toHaveLength(1);
   });
 
-  it('fades after about 2 s and is then fully removed', () => {
+  it('stays up for the time it is given, then fades', () => {
+    toast("Couldn't read the selection. Try again.", undefined, 5000);
+    vi.advanceTimersByTime(4999);
+    expect(status().classList.contains('fading')).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(status().classList.contains('fading')).toBe(true);
+  });
+
+  it('fades after about 4 s and is then fully removed', () => {
     toast('Added to Inbox notes');
     vi.advanceTimersByTime(VISIBLE_MS);
     expect(status().classList.contains('fading')).toBe(true);

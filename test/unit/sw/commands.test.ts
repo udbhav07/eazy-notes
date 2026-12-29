@@ -35,7 +35,6 @@ vi.mock('../../../src/sw/save.ts', () => ({
 }));
 vi.mock('../../../src/sw/screenshot.ts', () => ({ takeScreenshot: services.takeScreenshot }));
 vi.mock('../../../src/sw/sync/runner.ts', () => ({ kick: services.kick }));
-vi.mock('../../../src/sw/install.ts', () => ({ SAVE_MENU_ID: 'save-selection' }));
 
 const { onAlarm, onCommand, onMenuClicked, toastNowSaving } =
   await import('../../../src/sw/commands.ts');
@@ -141,6 +140,12 @@ describe('onMenuClicked', () => {
     const info = menuClick('save-selection');
     await onMenuClicked(info, TAB);
     expect(services.saveFromMenu).toHaveBeenCalledExactlyOnceWith(info, TAB);
+  });
+
+  it('routes a "Save to ▸ <notebook>" item to saveFromMenu with that notebook', async () => {
+    const info = menuClick('save-to:react');
+    await onMenuClicked(info, TAB);
+    expect(services.saveFromMenu).toHaveBeenCalledExactlyOnceWith(info, TAB, 'react');
   });
 
   it('ignores another menu item', async () => {

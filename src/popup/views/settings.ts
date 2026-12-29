@@ -1,11 +1,19 @@
+import { openChoiceDialog } from '../components/choiceDialog.ts';
 import { exportSection } from '../components/exportSection.ts';
 import { fallbackSwitch } from '../components/fallbackSwitch.ts';
 import { googleSection } from '../components/googleSection.ts';
 import { renderConfirm } from './confirm.ts';
 import type { ViewHandle } from './list.ts';
 import { INBOX_ID } from '../../shared/constants.ts';
-import { errorMessage, shortcutText, text, type Platform } from '../../shared/copy.ts';
-import { listNotebooks } from '../../shared/db.ts';
+import {
+  errorMessage,
+  removeWarning,
+  shortcutText,
+  text,
+  versionText,
+  type Platform,
+} from '../../shared/copy.ts';
+import { listNotebooks, listNotes } from '../../shared/db.ts';
 import { request } from '../../shared/messages.ts';
 import type { Notebook } from '../../shared/types.ts';
 
@@ -172,15 +180,25 @@ async function copyDebugInfo(feedback: HTMLElement): Promise<void> {
   feedback.textContent = text.copied;
 }
 
+async function showVersion(output: HTMLElement): Promise<void> {
+  const reply = await request({ type: 'getDebugInfo' });
+  if (reply.ok) output.textContent = versionText(reply.data.version);
+}
+
 function aboutSection(): HTMLElement {
   const feedback = element('p', '', 'hint');
   feedback.setAttribute('role', 'status');
+  const version = element('p', '', 'version');
+  showVersion(version).catch((failure: unknown) => {
+    console.error('[popup] reading the version failed', failure);
+  });
   const links = element('p');
   if (__SUPPORT_URL__) links.append(externalLink(text.support, __SUPPORT_URL__), ' ');
   if (__PRIVACY_POLICY_URL__)
     links.append(externalLink(text.privacyPolicy, __PRIVACY_POLICY_URL__));
   return section(
     text.sectionAbout,
+    version,
     element('p', text.oneWaySync),
     element('p', text.uninstallWarning),
     links,
@@ -190,8 +208,57 @@ function aboutSection(): HTMLElement {
         feedback.textContent = errorMessage('internal', 'other');
       });
     }),
+    element('p', text.debugInfoHint, 'hint'),
     feedback,
   );
+}
+
+/** Removing the extension deletes local notes, so it offers a download first. */
+function removeSection(): HTMLElement {
+  const feedback = element('p', '', 'hint');
+  feedback.setAttribute('role', 'status');
+  const open = button(text.removeButton, () => {
+    listNotes()
+      .then((notes) => {
+        openChoiceDialog({
+          title: text.removeTitle,
+          message: removeWarning(notes.length),
+          opener: open,
+          choices: [
+            {
+              label: text.removeDownloadFirst,
+              run: async () => {
+                const reply = await request({ type: 'export', notebookId: 'all', uninstall: true });
+                if (!reply.ok) return reply.error.message;
+                feedback.textContent = text.removeAfterDownload;
+                return undefined;
+              },
+            },
+            {
+              label: text.removeNow,
+              danger: true,
+              run: () =>
+                chrome.management.uninstallSelf({ showConfirmDialog: true }).then(
+                  () => undefined,
+                  // Rejects when the user cancels Chrome's own confirmation; nothing to report.
+                  (failure: unknown) => {
+                    console.info('[popup] uninstall not done', failure);
+                    return undefined;
+                  },
+                ),
+            },
+          ],
+        });
+      })
+      .catch((failure: unknown) => {
+        console.error('[popup] reading notes failed', failure);
+        feedback.textContent = errorMessage('internal', 'other');
+      });
+  });
+  open.className = 'danger';
+  const card = section(text.sectionRemove, element('p', text.removeHint, 'hint'), open, feedback);
+  card.classList.add('danger-zone');
+  return card;
 }
 
 /**
@@ -298,6 +365,7 @@ export function renderSettings(
     section(text.sectionCopyFallback, fallbackSwitch()),
     section(text.sectionExport, exportSection()),
     aboutSection(),
+    removeSection(),
   );
   root.replaceChildren(scroller);
   void refreshNotebooks();

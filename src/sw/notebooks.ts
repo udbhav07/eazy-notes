@@ -5,6 +5,7 @@ import { validateNotebookName, nameKey } from '../shared/names.ts';
 import { local } from '../shared/storage.ts';
 import type { Notebook } from '../shared/types.ts';
 import { ulid } from '../shared/ulid.ts';
+import { refreshSaveMenuLater } from './menu.ts';
 import { kick } from './sync/runner.ts';
 
 /** Tells open popups the DB changed (`changed` is note IDs, or 'all' for notebook changes). */
@@ -12,6 +13,8 @@ function announce(changed: readonly string[] | 'all'): void {
   const channel = new BroadcastChannel(DB_CHANNEL);
   channel.postMessage({ changed });
   channel.close();
+  // Notebook changes rename, add, remove or re-mark items in the right-click menu.
+  if (changed === 'all') refreshSaveMenuLater();
 }
 
 function newNotebook(name: string, now: number): Notebook {
@@ -65,6 +68,7 @@ export async function moveNote(noteId: string, target: MoveTarget): Promise<void
   const notebookId = created ? created.id : 'notebookId' in target ? target.notebookId : '';
   const { queued } = await write.moveNote(noteId, notebookId, created);
   announce([noteId]);
+  if (created) refreshSaveMenuLater();
   if (queued) kick();
 }
 

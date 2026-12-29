@@ -171,6 +171,13 @@ describe('not-connected badge', () => {
     expect(setBadgeText).toHaveBeenCalledTimes(1);
   });
 
+  it('is not set while Drive sync is paused, since the note is meant to stay local', async () => {
+    store.set('driveSync', false);
+    await addNote('a', 'pending');
+    await refreshNotConnectedBadge();
+    expect(setBadgeText).not.toHaveBeenCalled();
+  });
+
   it('is not set with nothing waiting', async () => {
     await addNote('a', 'synced');
     await refreshNotConnectedBadge();

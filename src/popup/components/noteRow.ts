@@ -42,12 +42,26 @@ function sourceLink(note: Note): HTMLElement {
   return link;
 }
 
+/** "developer.chrome.com" for web pages, so a row says where it came from even without a title. */
+export function siteName(url: string): string | undefined {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+      ? parsed.hostname.replace(/^www\./, '')
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export type RowActions = {
   onMove: (note: Note) => void;
   /** Resolves when the reply is in; the row's buttons stay disabled until then. */
   onDelete: (note: Note) => Promise<void>;
   /** Re-queues a ⚠ note (M-42). */
   onRetry: (note: Note) => Promise<void>;
+  /** Copies a text note as Markdown. */
+  onCopy: (note: Note) => void;
 };
 
 function actionButtons(note: Note, actions: RowActions): HTMLElement {
@@ -77,6 +91,13 @@ function actionButtons(note: Note, actions: RowActions): HTMLElement {
       actions.onRetry(note).then(enable, enable);
     });
     buttons.append(retry);
+  }
+  if (note.type === 'text') {
+    const copy = element('button', 'copy-button', text.copyMarkdown);
+    copy.type = 'button';
+    copy.setAttribute('aria-label', text.copyMarkdownLabel);
+    copy.addEventListener('click', () => actions.onCopy(note));
+    buttons.append(copy);
   }
   buttons.append(move, remove);
   return buttons;
@@ -114,7 +135,11 @@ export function noteRow(note: Note, now: number, actions?: RowActions): HTMLLIEl
   state.append(iconMark, element('span', 'label', label));
 
   const meta = element('div', 'meta');
-  meta.append(sourceLink(note), time, state);
+  const site = siteName(note.url);
+  meta.append(sourceLink(note));
+  // A title-less row already shows the address, so the site would only repeat it.
+  if (site !== undefined && note.title !== '') meta.append(element('span', 'site', site));
+  meta.append(time, state);
   row.append(meta);
   if (actions) row.append(actionButtons(note, actions));
   return row;

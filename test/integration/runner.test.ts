@@ -34,7 +34,8 @@ vi.mock('../../src/sw/google/rateLimit.ts', () => ({
 vi.mock('../../src/sw/alerts.ts', () => alerts);
 vi.mock('../../src/sw/google/auth.ts', () => auth);
 
-const { kick, retryNote, retryNow, whenIdle } = await import('../../src/sw/sync/runner.ts');
+const { kick, retryNote, retryNow, setDriveSync, whenIdle } =
+  await import('../../src/sw/sync/runner.ts');
 
 const T0 = 1_700_000_000_000;
 let fake: GoogleFake;
@@ -132,6 +133,17 @@ describe('ordering', () => {
     storage.set('google', { status: 'connected' });
     await run();
     expect(auth.checkAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing while Drive sync is paused, and syncs once it is turned back on', async () => {
+    await save('a');
+    await setDriveSync(false);
+    await run();
+    expect(fake.calls).toHaveLength(0);
+    expect((await getNote('a'))?.sync).toBe('pending');
+    await setDriveSync(true);
+    await whenIdle();
+    expect((await getNote('a'))?.sync).toBe('synced');
   });
 
   it('stops when the account check pauses syncing', async () => {

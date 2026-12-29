@@ -1,8 +1,10 @@
 import type { CaptureResult } from '../page/capture.ts';
 import { probe, type ProbeFacts } from '../page/probe.ts';
 import { toast } from '../page/ui.ts';
-import { DB_CHANNEL, INBOX_ID } from '../shared/constants.ts';
+import { DB_CHANNEL, ERROR_TOAST_MS, INBOX_ID } from '../shared/constants.ts';
 import {
+  addedLocalOnly,
+  addedLocalOnlyWithPreview,
   addedNotConnected,
   addedNotConnectedWithPreview,
   addedOffline,
@@ -19,6 +21,7 @@ import { saveNote } from '../shared/db.write.ts';
 import { AppError } from '../shared/errors.ts';
 import { sanitize } from '../shared/sanitize.ts';
 import { local, type PendingAlerts } from '../shared/storage.ts';
+import { refreshSaveMenuLater } from './menu.ts';
 import type { Note, Notebook } from '../shared/types.ts';
 import { ulid } from '../shared/ulid.ts';
 import { flashBadge } from './badge.ts';
@@ -73,12 +76,16 @@ export function saveSelection(tab: chrome.tabs.Tab): Promise<void> {
   return runSave(tab, (tabId) => readSelection(tab, tabId));
 }
 
-/** Saves the selection from the right-click menu; falls back to `info.selectionText` (M-02). */
+/**
+ * Saves the selection from the right-click menu; falls back to `info.selectionText` (M-02).
+ * `notebookId` is the "Save to ▸ <notebook>" pick; without it the note goes to the active notebook.
+ */
 export function saveFromMenu(
   info: chrome.contextMenus.OnClickData,
   tab: chrome.tabs.Tab,
+  notebookId?: string,
 ): Promise<void> {
-  return runSave(tab, (tabId) => readMenuSelection(info, tabId));
+  return runSave(tab, (tabId) => readMenuSelection(info, tabId), notebookId);
 }
 
 /**
@@ -88,6 +95,7 @@ export function saveFromMenu(
 async function runSave(
   tab: chrome.tabs.Tab,
   read: (tabId: number) => Promise<FallbackRead | CaptureResult | undefined>,
+  notebookId?: string,
 ): Promise<void> {
   const tabId = tab.id;
   // No tab means no page and no tab badge to report on.
@@ -100,20 +108,21 @@ async function runSave(
     return;
   }
   // undefined: the fallback is waiting for the clipboard permission and has told the user.
-  if (captured) await storeAndAnnounce(tab, captured);
+  if (captured) await storeAndAnnounce(tab, captured, notebookId);
 }
 
 /** Stores a captured selection, then shows the toast and starts sync (§6.1 steps 6–11). */
 export async function storeAndAnnounce(
   tab: chrome.tabs.Tab,
   captured: FallbackRead | CaptureResult,
+  notebookId?: string,
 ): Promise<void> {
   const tabId = tab.id;
   if (tabId === undefined) return;
   let saved: { note: Note; notebook: Notebook };
   let copied = false;
   try {
-    saved = await store(tab, captured);
+    saved = await store(tab, captured, notebookId);
     if ('fromClipboard' in captured) {
       copied = true;
       // The note is committed; losing the repeat guard must not turn it into an error.
@@ -199,10 +208,12 @@ async function captureFrame(tabId: number, frameId: number): Promise<CaptureResu
 async function store(
   tab: chrome.tabs.Tab,
   captured: CaptureResult,
+  notebookId?: string,
 ): Promise<{ note: Note; notebook: Notebook }> {
   const plain = sanitize(captured.plain);
   if (plain.trim() === '') throw new AppError('nothing-selected');
-  const notebook = await activeNotebook();
+  const notebook =
+    notebookId === undefined ? await activeNotebook() : await chosenNotebook(notebookId);
   const now = Date.now();
   const note: Note = {
     id: ulid(now),
@@ -217,6 +228,14 @@ async function store(
   };
   await saveNote(note);
   return { note, notebook };
+}
+
+/** A notebook picked in the menu; a stale menu item is refused instead of filing the note elsewhere. */
+async function chosenNotebook(notebookId: string): Promise<Notebook> {
+  const notebook = await getNotebook(notebookId);
+  if (notebook) return notebook;
+  refreshSaveMenuLater();
+  throw new AppError('notebook-not-found');
 }
 
 /** The active notebook, or Inbox when it is unset or gone. */
@@ -236,12 +255,15 @@ export async function announceSaved(
 ): Promise<void> {
   const alerts = await local.pendingAlerts.get();
   const status = (await local.google.get())?.status ?? 'disconnected';
+  const driveSync = await local.driveSync.get();
   const [plain, withPreview] =
-    status === 'disconnected' || status === 'reconnect'
-      ? [addedNotConnected, addedNotConnectedWithPreview]
-      : navigator.onLine === false
-        ? [addedOffline, addedOfflineWithPreview]
-        : [addedTo, addedToWithPreview];
+    driveSync === false
+      ? [addedLocalOnly, addedLocalOnlyWithPreview]
+      : status === 'disconnected' || status === 'reconnect'
+        ? [addedNotConnected, addedNotConnectedWithPreview]
+        : navigator.onLine === false
+          ? [addedOffline, addedOfflineWithPreview]
+          : [addedTo, addedToWithPreview];
   const line =
     copiedText === undefined ? plain(notebook.name) : withPreview(notebook.name, copiedText);
   if (await showToast(tabId, line, alertLine(alerts))) {
@@ -268,7 +290,8 @@ function alertLine(alerts: PendingAlerts | undefined): string | undefined {
 export async function reportFailure(tabId: number, error: unknown): Promise<void> {
   const code = error instanceof AppError ? error.code : 'internal';
   const shown =
-    code !== 'restricted-page' && (await showToast(tabId, errorMessage(code, await platform())));
+    code !== 'restricted-page' &&
+    (await showToast(tabId, errorMessage(code, await platform()), undefined, ERROR_TOAST_MS));
   if (!shown) await flashBadge('!', tabId);
 }
 
@@ -277,12 +300,19 @@ export async function showToast(
   tabId: number,
   line: string,
   secondLine?: string,
+  visibleMs?: number,
 ): Promise<boolean> {
   try {
     await chrome.scripting.executeScript({
       target: { tabId, frameIds: [TOP_FRAME] },
       func: toast,
-      args: secondLine ? [line, secondLine] : [line],
+      // Chrome refuses `undefined` in args, so "no second line" is sent as ''.
+      args:
+        visibleMs === undefined
+          ? secondLine
+            ? [line, secondLine]
+            : [line]
+          : [line, secondLine ?? '', visibleMs],
     });
     return true;
   } catch {

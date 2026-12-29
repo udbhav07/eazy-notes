@@ -167,19 +167,19 @@ test('the header dropdown returns to the list after a pick', async ({ context, e
   const worker = await serviceWorker(context);
   const reactId = await withReact(context, worker, extensionId);
   const page = await openPopup(context, worker, extensionId);
-  await page.getByRole('button', { name: 'Inbox' }).click();
+  await page.getByRole('button', { name: 'Current notebook Inbox' }).click();
   await expect(page.getByRole('combobox')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByLabel('Search notes')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Inbox' }).click();
+  await page.getByRole('button', { name: 'Current notebook Inbox' }).click();
   await expect(page.getByRole('combobox')).toBeFocused();
   // Inbox, Rust, React and "New notebook…".
   await expect(page.getByRole('option')).toHaveCount(4);
   await page.keyboard.type('rea');
   await page.keyboard.press('Enter');
   await expect(page.getByLabel('Search notes')).toBeVisible();
-  await expect(page.locator('.status-line')).toHaveText('React · Not connected');
+  await expect(page.locator('.notebook-button')).toHaveText('React');
   expect(await activeNotebookId(worker)).toBe(reactId);
   expect(await closeCalled(page)).toBe(false);
 });
@@ -190,12 +190,27 @@ test('the dropdown creates a notebook through "New notebook…"', async ({
 }) => {
   const worker = await serviceWorker(context);
   const page = await openPopup(context, worker, extensionId);
-  await page.getByRole('button', { name: 'Inbox' }).click();
+  await page.getByRole('button', { name: 'Current notebook Inbox' }).click();
   await page.getByRole('option', { name: 'New notebook…' }).click();
   await expect(page.getByRole('combobox', { name: 'New notebook…' })).toBeFocused();
   await page.keyboard.type('Rust');
   await page.keyboard.press('Enter');
-  await expect(page.locator('.status-line')).toHaveText('Rust · Not connected');
+  await expect(page.locator('.notebook-button')).toHaveText('Rust');
+});
+
+test('the + button creates a notebook inline and makes it current', async ({
+  context,
+  extensionId,
+}) => {
+  const worker = await serviceWorker(context);
+  const page = await openPopup(context, worker, extensionId);
+  await page.getByRole('button', { name: 'New notebook' }).click();
+  await expect(page.getByLabel('New notebook name')).toBeFocused();
+  await page.keyboard.type('Go');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(page.locator('.notebook-button')).toHaveText('Go');
+  await expect(page.getByLabel('New notebook name')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'New notebook' })).toBeFocused();
 });
 
 test('an open popup answers the SW, so no second switcher is drawn in the page', async ({

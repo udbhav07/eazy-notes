@@ -151,7 +151,12 @@ describe('without the clipboardRead permission', () => {
     expect(host.clipboardRead).not.toHaveBeenCalled();
     expect(session.get('pendingSave')).toMatchObject({ tabId: TAB_ID, frameId: 4, mode: 'B' });
     expect(session.get('popupIntent')).toMatchObject({ view: 'grant' });
-    expect(save.showToast.mock.calls).toEqual([[TAB_ID, 'One-time setup needed']]);
+    expect(save.showToast.mock.calls).toEqual([
+      [
+        TAB_ID,
+        'One-time setup: allow eazy-notes to read what you copy, so it can save from this page',
+      ],
+    ]);
     expect(openPopup).toHaveBeenCalledOnce();
   });
 

@@ -18,6 +18,8 @@ const services = vi.hoisted(() => ({
   connectGoogle: vi.fn(),
   disconnectGoogle: vi.fn(),
   exportNotes: vi.fn(),
+  exportDocs: vi.fn(),
+  setDriveSync: vi.fn(),
   getDebugInfo: vi.fn(),
   toastNowSaving: vi.fn(),
 }));
@@ -36,13 +38,17 @@ vi.mock('../../../src/sw/sync/runner.ts', () => ({
   kick: services.kick,
   retryNote: services.retryNote,
   retryNow: services.retryNow,
+  setDriveSync: services.setDriveSync,
 }));
 vi.mock('../../../src/sw/sync/ops.ts', () => ({ dismissNotice: services.dismissNotice }));
 vi.mock('../../../src/sw/google/auth.ts', () => ({
   connectGoogle: services.connectGoogle,
   disconnectGoogle: services.disconnectGoogle,
 }));
-vi.mock('../../../src/sw/offscreenHost.ts', () => ({ exportNotes: services.exportNotes }));
+vi.mock('../../../src/sw/offscreenHost.ts', () => ({
+  exportNotes: services.exportNotes,
+  exportDocs: services.exportDocs,
+}));
 vi.mock('../../../src/sw/commands.ts', () => ({ toastNowSaving: services.toastNowSaving }));
 vi.mock('../../../src/sw/alerts.ts', () => ({ getDebugInfo: services.getDebugInfo }));
 
@@ -156,7 +162,10 @@ describe('handleMessage routing', () => {
     [{ type: 'sweep' }, 'sweep', []],
     [{ type: 'connectGoogle' }, 'connectGoogle', []],
     [{ type: 'disconnectGoogle' }, 'disconnectGoogle', []],
-    [{ type: 'export', notebookId: 'all' }, 'exportNotes', ['all']],
+    [{ type: 'export', notebookId: 'all' }, 'exportNotes', ['all', false]],
+    [{ type: 'export', notebookId: 'all', uninstall: true }, 'exportNotes', ['all', true]],
+    [{ type: 'exportDocs', notebookId: 'nb1' }, 'exportDocs', ['nb1']],
+    [{ type: 'setDriveSync', on: false }, 'setDriveSync', [false]],
     [{ type: 'getDebugInfo' }, 'getDebugInfo', []],
   ])('routes %j to %s', async (message, service, args) => {
     const reply = await handleMessage(message, POPUP);
@@ -181,7 +190,12 @@ describe('handleMessage routing', () => {
 describe('handleMessage errors', () => {
   const internal = {
     ok: false,
-    error: { code: 'internal', message: 'Something went wrong. Try again.', retryable: false },
+    error: {
+      code: 'internal',
+      message:
+        'Something went wrong. Try again. If it keeps happening, use Copy debug info in Settings and contact Support.',
+      retryable: false,
+    },
   };
 
   it('answers a page script with an error and calls no service', async () => {
@@ -230,7 +244,8 @@ describe('handleMessage errors', () => {
       ok: false,
       error: {
         code: 'clipboard-stale',
-        message: 'Press ⌘C first, or right-click → Save to eazy-notes',
+        message:
+          'This page hides selected text from extensions. To save it, press ⌘C to copy it, then press the save shortcut again. Or right-click → Save to eazy-notes.',
         retryable: true,
       },
     });

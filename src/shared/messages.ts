@@ -17,7 +17,9 @@ export type Message =
   | { type: 'sweep' }
   | { type: 'connectGoogle' }
   | { type: 'disconnectGoogle' }
-  | { type: 'export'; notebookId: string } // a notebook ID, or 'all'
+  | { type: 'export'; notebookId: string; uninstall?: boolean } // a notebook ID, or 'all'
+  | { type: 'exportDocs'; notebookId: string } // a notebook ID, or 'all'
+  | { type: 'setDriveSync'; on: boolean }
   | { type: 'getDebugInfo' }
   | { type: 'refreshBadge' };
 
@@ -31,7 +33,9 @@ export type OffscreenRequest =
   | { target: 'offscreen'; type: 'clipboardRead' }
   | { target: 'offscreen'; type: 'clipboardWrite'; text: string }
   | { target: 'offscreen'; type: 'buildExport'; notebookId: string } // reply text = blob URL
-  | { target: 'offscreen'; type: 'revoke'; url: string };
+  | { target: 'offscreen'; type: 'revoke'; url: string }
+  // Google Docs exports, base64: one file gives a .docx blob URL, several give a zip of them.
+  | { target: 'offscreen'; type: 'buildDocsExport'; files: { name: string; base64: string }[] };
 
 export type OffscreenReply = { ok: true; text: string } | { ok: false; code: ErrorCode };
 
@@ -63,6 +67,8 @@ export type ReplyData = {
   connectGoogle: void;
   disconnectGoogle: void;
   export: void;
+  exportDocs: void;
+  setDriveSync: void;
   getDebugInfo: DebugInfo;
   refreshBadge: void;
 };
@@ -103,7 +109,9 @@ const payloadGuards: { readonly [K in MessageType]: (m: Fields) => boolean } = {
   sweep: noPayload,
   connectGoogle: noPayload,
   disconnectGoogle: noPayload,
-  export: (m) => isId(m.notebookId),
+  export: (m) => isId(m.notebookId) && isOptional(m.uninstall, isBoolean),
+  exportDocs: (m) => isId(m.notebookId),
+  setDriveSync: (m) => isBoolean(m.on),
   getDebugInfo: noPayload,
   refreshBadge: noPayload,
 };

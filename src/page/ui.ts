@@ -15,8 +15,8 @@ declare global {
  * Injected with executeScript({ func: toast, args }), so it must stay self-contained:
  * no imports and no references outside its own body.
  */
-export function toast(text: string, secondLine?: string): void {
-  const VISIBLE_MS = 2000;
+export function toast(text: string, secondLine?: string, visibleMs = 4000): void {
+  const VISIBLE_MS = visibleMs;
   const FADE_MS = 200;
   const HOST_TAG = 'eazy-notes-toast';
   const STYLES = `

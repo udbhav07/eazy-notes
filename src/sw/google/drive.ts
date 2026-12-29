@@ -169,3 +169,14 @@ export async function deleteFile(fileId: string): Promise<boolean> {
     throw error;
   }
 }
+
+const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+/** `GET files/{id}/export` as .docx. Google refuses Docs over 10 MB (`exportSizeLimitExceeded`). */
+export function exportDocx(fileId: string): Promise<ArrayBuffer> {
+  return googleRequest<ArrayBuffer>(
+    'GET',
+    `${DRIVE_API}/files/${encodeURIComponent(fileId)}/export?mimeType=${encodeURIComponent(DOCX_TYPE)}`,
+    { binary: true },
+  );
+}

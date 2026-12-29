@@ -1,7 +1,8 @@
+import { openDownloadDialog } from '../components/downloadDialog.ts';
 import { header } from '../components/header.ts';
+import { icon } from '../components/icons.ts';
 import { notebookPicker } from '../components/notebookPicker.ts';
 import { noteRow, type RowActions } from '../components/noteRow.ts';
-import { backupReminder } from '../components/exportSection.ts';
 import { statusSlot } from '../components/statusSlot.ts';
 import {
   INBOX_ID,
@@ -11,14 +12,15 @@ import {
   UNDO_DELETE_MS,
 } from '../../shared/constants.ts';
 import {
-  connectBanner,
+  copiedNotes,
   docAlmostFull,
+  downloadNotebook,
   docRecreated,
   errorMessage,
   movedTo,
   noNotesYet,
+  notesCount,
   sharingBlocked,
-  showing,
   text,
   type Platform,
 } from '../../shared/copy.ts';
@@ -31,6 +33,7 @@ import {
   listFirstPage,
   listNotes,
 } from '../../shared/db.ts';
+import { buildMarkdown, noteAsMarkdown } from '../../shared/markdown.ts';
 import { request } from '../../shared/messages.ts';
 import {
   local,
@@ -40,7 +43,7 @@ import {
   type ListSnapshot,
   type Notice,
 } from '../../shared/storage.ts';
-import type { Note } from '../../shared/types.ts';
+import type { Note, Notebook } from '../../shared/types.ts';
 
 const SAVE_COMMAND = 'save-selection';
 const SCROLL_LOAD_MARGIN_PX = 200;
@@ -74,7 +77,8 @@ export function visibleNotes(
   const needle = query.trim();
   return notes.filter((note) => {
     if (filter === 'active' && note.notebookId !== activeId) return false;
-    if (filter === 'failed' && note.sync !== 'failed') return false;
+    if (filter === 'unsynced' && note.sync === 'synced') return false;
+    if (filter.startsWith('nb:') && note.notebookId !== filter.slice(3)) return false;
     return needle === '' || matchesQuery(note, needle);
   });
 }
@@ -93,7 +97,7 @@ export function emptyText(
   saveShortcut: string,
   platform: Platform,
 ): string {
-  return query.trim() !== '' || filter === 'failed'
+  return query.trim() !== '' || filter === 'unsynced'
     ? text.noMatches
     : noNotesYet(saveShortcut, platform);
 }
@@ -120,8 +124,9 @@ function snapshotRows(
   activeId: string,
 ): Note[] | undefined {
   // The header shows the snapshot's notebook name, so a snapshot of another notebook never paints.
-  if (!snapshot || filter === 'failed' || snapshot.notebookId !== activeId) return undefined;
-  return filter === 'all' ? snapshot.all : snapshot.notebook;
+  if (!snapshot || snapshot.notebookId !== activeId) return undefined;
+  if (filter === 'all') return snapshot.all;
+  return filter === 'active' ? snapshot.notebook : undefined;
 }
 
 /** The snapshot is a cache: a missing or unreadable one just means the IndexedDB path. */
@@ -153,12 +158,37 @@ async function readPlatform(): Promise<Platform> {
   }
 }
 
-function readBannerState(): Promise<[GoogleState | undefined, number | undefined, Notice[]]> {
+function readBannerState(): Promise<[GoogleState | undefined, Notice[], boolean]> {
   return Promise.all([
     local.google.get(),
-    local.lastExportAt.get(),
     local.notices.get().then((value) => value ?? []),
+    local.driveSync.get().then((value) => value !== false),
   ]);
+}
+
+/**
+ * The stored filter, made valid: the old "Didn't sync" value reads as Not synced, a deleted
+ * notebook falls back to the current one, and the current notebook by ID reads as 'active'.
+ */
+export function normalizeFilter(
+  stored: string | undefined,
+  activeId: string,
+  notebookIds: ReadonlySet<string>,
+): ListFilter {
+  if (stored === 'failed' || stored === 'unsynced') return 'unsynced';
+  if (stored === 'all') return 'all';
+  if (stored?.startsWith('nb:') === true) {
+    const id = stored.slice(3);
+    if (id !== activeId && notebookIds.has(id)) return `nb:${id}`;
+  }
+  return 'active';
+}
+
+/** Inbox first, then by name, as in the picker. */
+function byName(notebooks: readonly Notebook[]): Notebook[] {
+  return [...notebooks].sort((a, b) =>
+    a.id === INBOX_ID ? -1 : b.id === INBOX_ID ? 1 : a.name.localeCompare(b.name),
+  );
 }
 
 async function readActive(): Promise<{ id: string; name: string }> {
@@ -167,14 +197,15 @@ async function readActive(): Promise<{ id: string; name: string }> {
   return { id, name: notebooks.find((notebook) => notebook.id === id)?.name ?? text.inboxName };
 }
 
-function filterOption(value: ListFilter): HTMLOptionElement {
+function filterOption(value: ListFilter, label: string): HTMLOptionElement {
   const option = document.createElement('option');
   option.value = value;
+  option.textContent = label;
   return option;
 }
 
 const isListFilter = (value: string): value is ListFilter =>
-  value === 'active' || value === 'all' || value === 'failed';
+  value === 'active' || value === 'all' || value === 'unsynced' || value.startsWith('nb:');
 
 /** The note list (M-24..M-31): reads IndexedDB directly; its only write is `listFilter`. */
 export function renderList(
@@ -200,18 +231,24 @@ export function renderList(
   let undoNoteId: string | undefined;
   let focusRowAfterUndo: string | undefined;
   let google: GoogleState | undefined;
-  let lastExportAt: number | undefined;
   let docId: string | undefined;
+  let driveSync = true;
   let backoffOffline = false;
   let noticeList: Notice[] = [];
+  let notebookList: Notebook[] = [];
   const notebookNames = new Map<string, string>();
 
   const head = header({
     onSettings: handlers.onSettings,
     onNotebook: handlers.onNotebook,
-    onFailed: () => selectFilter('failed'),
+    onFailed: () => selectFilter('unsynced'),
     onConnect: () => void send({ type: 'connectGoogle' }),
     onRetryNow: () => void send({ type: 'retryNow' }),
+    onDriveSync: (on) => void send({ type: 'setDriveSync', on }),
+    onCreateNotebook: async (name) => {
+      const reply = await request({ type: 'createNotebook', name, makeActive: true });
+      return reply.ok ? undefined : reply.error.message;
+    },
   });
   const banners = document.createElement('div');
   banners.className = 'banners';
@@ -219,17 +256,37 @@ export function renderList(
   search.type = 'search';
   search.className = 'search';
   search.setAttribute('aria-label', text.searchNotes);
+  search.placeholder = `🔍 ${text.searchNotes}`;
   const filterSelect = document.createElement('select');
   filterSelect.setAttribute('aria-label', text.filterNotes);
-  const activeOption = filterOption('active');
-  const allOption = filterOption('all');
-  allOption.textContent = text.allNotebooks;
-  const failedOption = filterOption('failed');
-  failedOption.textContent = text.didntSyncFilter;
-  filterSelect.append(activeOption, allOption, failedOption);
+  const historyCount = document.createElement('span');
+  historyCount.className = 'count';
+  const historyTitle = document.createElement('h2');
+  historyTitle.textContent = text.history;
+  const history = document.createElement('div');
+  history.className = 'history-head';
+  history.append(historyTitle, historyCount);
   const controls = document.createElement('div');
   controls.className = 'controls';
   controls.append(search, filterSelect);
+  const listButton = (label: string, className: string): HTMLButtonElement => {
+    const node = document.createElement('button');
+    node.type = 'button';
+    node.className = className;
+    node.textContent = label;
+    return node;
+  };
+  const copyShown = listButton(text.copyShownMarkdown, 'copy-shown');
+  const downloadOne = listButton('', 'download-button');
+  const downloadOneLabel = document.createElement('span');
+  downloadOne.append(icon('download'), downloadOneLabel);
+  const downloadAll = listButton('', 'download-button');
+  const downloadAllLabel = document.createElement('span');
+  downloadAllLabel.textContent = text.downloadAll;
+  downloadAll.append(icon('download'), downloadAllLabel);
+  const listActions = document.createElement('div');
+  listActions.className = 'list-actions';
+  listActions.append(downloadOne, downloadAll, copyShown);
   const results = document.createElement('div');
   results.className = 'results';
   const list = document.createElement('ul');
@@ -238,7 +295,15 @@ export function renderList(
   empty.className = 'empty';
   // Before the rows, so Tab reaches Undo after the filters and not after 100 rows.
   const status = statusSlot();
-  root.replaceChildren(head.element, banners, controls, status.element, results);
+  root.replaceChildren(
+    head.element,
+    banners,
+    history,
+    controls,
+    status.element,
+    listActions,
+    results,
+  );
 
   const dropThumbsExcept = (keep: ReadonlyMap<string, unknown>): void => {
     for (const [id, url] of thumbUrls) {
@@ -281,10 +346,10 @@ export function renderList(
   // The picker takes the popup's place until it is picked or dismissed; the list keeps updating.
   const openMove = (note: Note): void => {
     const saved = Array.from(root.childNodes);
-    const scrollTop = results.scrollTop;
+    const scrollTop = root.scrollTop;
     const close = (): void => {
       root.replaceChildren(...saved);
-      results.scrollTop = scrollTop;
+      root.scrollTop = scrollTop;
       const button = rows.get(note.id)?.li.querySelector<HTMLElement>('.move-button');
       (button ?? search).focus({ preventScroll: true });
     };
@@ -355,10 +420,35 @@ export function renderList(
     );
   }
 
+  const copyText = (markdown: string, done: string): void => {
+    navigator.clipboard.writeText(markdown).then(
+      () => status.show(done, { ms: UNDO_DELETE_MS }),
+      (error: unknown) => {
+        console.error('[popup] clipboard write failed', error);
+        status.show(errorMessage('internal', platform), { ms: UNDO_DELETE_MS });
+      },
+    );
+  };
+
+  // Copies what the list shows now: the filter and the search both apply.
+  copyShown.addEventListener('click', () => {
+    if (matches.length === 0) {
+      status.show(text.nothingToCopy, { ms: UNDO_DELETE_MS });
+      return;
+    }
+    const shownNotes = matches;
+    listNotebooks().then(
+      (notebooks) =>
+        copyText(buildMarkdown(notebooks, shownNotes, new Set()), copiedNotes(shownNotes.length)),
+      showError,
+    );
+  });
+
   const rowActions: RowActions = {
     onMove: openMove,
     onDelete: deleteRow,
     onRetry: (note) => send({ type: 'retryNote', noteId: note.id }),
+    onCopy: (note) => copyText(noteAsMarkdown(note), text.copied),
   };
 
   const noticeText = (notice: Notice): string => {
@@ -413,64 +503,6 @@ export function renderList(
     }
   };
 
-  // Built once and toggled, so keyboard focus on Connect survives refreshes. Not a notice: it is
-  // derived from the Google status and the waiting count (M-29).
-  const connectMessage = document.createElement('span');
-  const connectButton = document.createElement('button');
-  connectButton.type = 'button';
-  connectButton.textContent = text.connect;
-  connectButton.addEventListener('click', () => void send({ type: 'connectGoogle' }));
-  const connectNotice = document.createElement('div');
-  connectNotice.className = 'banner';
-  connectNotice.setAttribute('role', 'status');
-  connectNotice.append(connectMessage, connectButton);
-
-  const renderConnectBanner = (waiting: number): void => {
-    const status = google?.status ?? 'disconnected';
-    const notConnected = status === 'disconnected' || status === 'reconnect';
-    if (waiting === 0 || !notConnected) {
-      if (!connectNotice.isConnected) return;
-      const hadFocus = connectNotice.contains(document.activeElement);
-      connectNotice.remove();
-      if (hadFocus && !disposed) search.focus({ preventScroll: true });
-      return;
-    }
-    const message = connectBanner(waiting);
-    if (connectMessage.textContent !== message) connectMessage.textContent = message;
-    if (!connectNotice.isConnected) banners.prepend(connectNotice);
-  };
-
-  // Backup reminder (M-35): shown while Google isn't connected. Built once and toggled, like the
-  // connect banner, so focus on Export now survives refreshes.
-  const backupMessage = document.createElement('span');
-  const backupButton = document.createElement('button');
-  backupButton.type = 'button';
-  backupButton.textContent = text.exportNow;
-  backupButton.addEventListener('click', () => {
-    backupButton.disabled = true;
-    void send({ type: 'export', notebookId: 'all' }).finally(() => {
-      backupButton.disabled = false;
-    });
-  });
-  const backupNotice = document.createElement('div');
-  backupNotice.className = 'banner';
-  backupNotice.setAttribute('role', 'status');
-  backupNotice.append(backupMessage, backupButton);
-
-  const renderBackupBanner = (): void => {
-    if (google?.status === 'connected') {
-      if (!backupNotice.isConnected) return;
-      const hadFocus = backupNotice.contains(document.activeElement);
-      backupNotice.remove();
-      if (hadFocus && !disposed) search.focus({ preventScroll: true });
-      return;
-    }
-    const { message, due } = backupReminder(lastExportAt, Date.now());
-    if (backupMessage.textContent !== message) backupMessage.textContent = message;
-    backupNotice.classList.toggle('due', due);
-    if (!backupNotice.isConnected) banners.append(backupNotice);
-  };
-
   const buildRow = (note: Note, now: number): HTMLLIElement => {
     const li = noteRow(note, now, rowActions);
     const image = li.querySelector('img');
@@ -513,6 +545,7 @@ export function renderList(
   // Keeps rows whose data is unchanged, so their thumbnails and the scroll position survive.
   const reconcile = (resetScroll: boolean): void => {
     matches = visibleNotes(notes, filter, active.id, query);
+    renderListActions();
     const visible = matches.slice(0, shown);
     if (visible.length === 0) {
       rows = new Map();
@@ -531,14 +564,18 @@ export function renderList(
         old?.signature === signature ? old : { signature, li: buildRow(note, now) },
       );
     }
-    const scrollTop = results.scrollTop;
+    // The whole view scrolls, header included.
+    const scrollTop = root.scrollTop;
     const restoreFocus = rememberFocus();
     rows = next;
     dropThumbsExcept(next);
     list.replaceChildren(...Array.from(next.values(), (row) => row.li));
     if (list.parentNode !== results) results.replaceChildren(list);
     restoreFocus();
-    results.scrollTop = resetScroll ? 0 : scrollTop;
+    // A new search or filter starts at the first row, but never scrolls back past the History heading.
+    root.scrollTop = resetScroll
+      ? Math.min(scrollTop, history.offsetTop - root.offsetTop)
+      : scrollTop;
   };
 
   const readChanged = async (changed: ChangedNotes): Promise<void> => {
@@ -570,12 +607,17 @@ export function renderList(
       local.activeNotebookId.get(),
       snapshotRead,
     ]);
-    filter = storedFilter ?? 'active';
+    const notebookIds = new Set(notebookNames.keys());
+    // Before the notebooks are read, a stored nb: filter is kept as it is.
+    filter =
+      firstLoad && storedFilter?.startsWith('nb:') === true
+        ? storedFilter
+        : normalizeFilter(storedFilter, storedActive ?? INBOX_ID, notebookIds);
     const viewFilter = filter;
     const early = snapshotRows(snapshot, filter, storedActive ?? INBOX_ID);
     if (firstLoad && snapshot && early) {
-      // First paint, before IndexedDB answers; counts, thumbnails and the connect banner wait for it.
-      [google, lastExportAt, noticeList] = await readBannerState();
+      // First paint, before IndexedDB answers; counts and thumbnails wait for it.
+      [google, noticeList, driveSync] = await readBannerState();
       notes = early;
       active = { id: snapshot.notebookId, name: snapshot.notebookName };
       complete = false;
@@ -583,10 +625,10 @@ export function renderList(
       paint({ waiting: 0, failed: 0 }, false, viewFilter);
     }
     active = await readActive();
+    const pageNotebook =
+      filter === 'active' ? active.id : filter.startsWith('nb:') ? filter.slice(3) : undefined;
     const firstPage =
-      firstLoad && filter !== 'failed'
-        ? listFirstPage(LIST_BATCH_SIZE, filter === 'active' ? active.id : undefined)
-        : undefined;
+      firstLoad && filter !== 'unsynced' ? listFirstPage(LIST_BATCH_SIZE, pageNotebook) : undefined;
     const [stored, notebook, head0, allNotebooks] = await Promise.all([
       readBannerState(),
       getNotebook(active.id),
@@ -596,10 +638,13 @@ export function renderList(
         if (pair) [saveShortcut, platform] = pair;
       }),
     ]);
-    [google, lastExportAt, noticeList] = stored;
+    [google, noticeList, driveSync] = stored;
     docId = notebook?.docId;
     backoffOffline = head0?.lastReason === 'offline';
+    notebookNames.clear();
     for (const item of allNotebooks) notebookNames.set(item.id, item.name);
+    notebookList = byName(allNotebooks);
+    filter = normalizeFilter(filter, active.id, new Set(notebookNames.keys()));
     if (firstPage) {
       notes = await firstPage;
       complete = false;
@@ -622,21 +667,86 @@ export function renderList(
     full: boolean,
     viewFilter: ListFilter,
   ): void => {
-    activeOption.textContent = showing(active.name);
-    filterSelect.value = filter;
+    renderFilterOptions(full);
     head.update({
       notebookName: active.name,
       ...sync,
       google,
       docId,
+      driveSync,
       offline: !navigator.onLine || backoffOffline,
     });
     renderBanners();
-    if (full) renderConnectBanner(sync.waiting);
-    renderBackupBanner();
     // A partial list only fits the view it was read for; a search or a changed filter waits for the full list.
     if (full || (query.trim() === '' && filter === viewFilter)) reconcile(false);
   };
+
+  // One flat list: All notebooks, Not synced, then each notebook, with counts once all notes are read.
+  const renderFilterOptions = (full: boolean): void => {
+    const countOf = (predicate: (note: Note) => boolean): string =>
+      full ? ` (${notes.filter(predicate).length})` : '';
+    const group = document.createElement('optgroup');
+    group.label = text.notebooksGroup;
+    const names = notebookList.length > 0 ? notebookList : [{ id: active.id, name: active.name }];
+    group.append(
+      ...names.map((notebook) =>
+        filterOption(
+          notebook.id === active.id ? 'active' : `nb:${notebook.id}`,
+          `${notebook.name}${countOf((note) => note.notebookId === notebook.id)}`,
+        ),
+      ),
+    );
+    const options = [
+      filterOption('all', `${text.allNotebooks}${countOf(() => true)}`),
+      filterOption('unsynced', `${text.notSynced}${countOf((note) => note.sync !== 'synced')}`),
+      group,
+    ];
+    // Rebuilt only when the labels change, so an open or focused select is left alone.
+    const signature = JSON.stringify(
+      [...options, ...Array.from(group.children)].map((node) => [
+        (node as HTMLOptionElement).value,
+        node.textContent,
+      ]),
+    );
+    if (filterSelect.dataset.signature !== signature) {
+      filterSelect.replaceChildren(...options);
+      filterSelect.dataset.signature = signature;
+    }
+    filterSelect.value = filter;
+  };
+
+  /** The notebook the filter shows, or undefined for All notebooks and Not synced. */
+  const shownNotebook = (): { id: string; name: string } | undefined => {
+    if (filter === 'active') return active;
+    if (!filter.startsWith('nb:')) return undefined;
+    const id = filter.slice(3);
+    return { id, name: notebookNames.get(id) ?? text.inboxName };
+  };
+
+  const renderListActions = (): void => {
+    const notebook = shownNotebook();
+    downloadOne.hidden = notebook === undefined;
+    if (notebook) downloadOneLabel.textContent = downloadNotebook(notebook.name);
+    // Alone, "Download all notebooks" is the main action.
+    downloadAll.classList.toggle('primary', notebook === undefined);
+    historyCount.textContent = complete ? notesCount(matches.length) : '';
+  };
+
+  const openDownload = (
+    opener: HTMLButtonElement,
+    notebook?: { id: string; name: string },
+  ): void => {
+    openDownloadDialog({
+      opener,
+      notebook,
+      onStarted: () => status.show(text.downloadStarted, { ms: UNDO_DELETE_MS }),
+    }).catch(showError);
+  };
+  downloadOne.addEventListener('click', () => {
+    const notebook = shownNotebook();
+    if (notebook) openDownload(downloadOne, notebook);
+  });
+  downloadAll.addEventListener('click', () => openDownload(downloadAll));
 
   const showError = (error: unknown): void => {
     console.error('[popup] list read failed', error);
@@ -671,19 +781,18 @@ export function renderList(
   filterSelect.addEventListener('change', () => {
     if (isListFilter(filterSelect.value)) selectFilter(filterSelect.value);
   });
-  results.addEventListener('scroll', () => {
-    const nearEnd =
-      results.scrollTop + results.clientHeight >= results.scrollHeight - SCROLL_LOAD_MARGIN_PX;
+  const onScroll = (): void => {
+    // The Move picker takes the view's place for a while; its scrolling loads nothing.
+    if (!results.isConnected) return;
+    const nearEnd = root.scrollTop + root.clientHeight >= root.scrollHeight - SCROLL_LOAD_MARGIN_PX;
     if (!nearEnd || shown >= matches.length) return;
     shown += LIST_BATCH_SIZE;
     reconcile(false);
-  });
+  };
+  root.addEventListener('scroll', onScroll);
 
   const onStorage: Parameters<typeof chrome.storage.onChanged.addListener>[0] = (changes, area) => {
-    if (
-      area === 'local' &&
-      ('google' in changes || 'notices' in changes || 'lastExportAt' in changes)
-    )
+    if (area === 'local' && ('google' in changes || 'notices' in changes || 'driveSync' in changes))
       refresh();
   };
   // Back online: the header drops its Retry now button, so sync is kicked here instead.
@@ -704,6 +813,7 @@ export function renderList(
     refresh,
     dispose: () => {
       disposed = true;
+      root.removeEventListener('scroll', onScroll);
       chrome.storage.onChanged.removeListener(onStorage);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);

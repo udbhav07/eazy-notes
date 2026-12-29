@@ -122,16 +122,22 @@ describe('fallback save', () => {
     await saveSelection(TAB);
     await saveSelection(TAB);
     expect(await listNotes()).toHaveLength(1);
-    expect(toasts[1]).toBe('Press Ctrl+C first, or right-click → Save to eazy-notes');
+    expect(toasts[1]).toBe(
+      'This page hides selected text from extensions. To save it, press Ctrl+C to copy it, then press the save shortcut again. Or right-click → Save to eazy-notes.',
+    );
     os = 'mac';
     await saveSelection(TAB);
-    expect(toasts[2]).toBe('Press ⌘C first, or right-click → Save to eazy-notes');
+    expect(toasts[2]).toBe(
+      'This page hides selected text from extensions. To save it, press ⌘C to copy it, then press the save shortcut again. Or right-click → Save to eazy-notes.',
+    );
   });
 
   it('mode B says "Nothing selected" for a whitespace-only copy and keeps no hash', async () => {
     clipboard = '  \n ';
     await saveSelection(TAB);
-    expect(toasts).toEqual(['Nothing selected']);
+    expect(toasts).toEqual([
+      'Nothing selected. Highlight some text first, then press the shortcut.',
+    ]);
     expect(session.has('lastFallbackHash')).toBe(false);
   });
 
@@ -157,7 +163,9 @@ describe('fallback save', () => {
     clipboard = 'mine';
     await saveSelection(TAB);
     expect(await listNotes()).toEqual([]);
-    expect(toasts).toEqual(['Press Ctrl+C first, or right-click → Save to eazy-notes']);
+    expect(toasts).toEqual([
+      'This page hides selected text from extensions. To save it, press Ctrl+C to copy it, then press the save shortcut again. Or right-click → Save to eazy-notes.',
+    ]);
     expect(clipboard).toBe('mine');
   });
 

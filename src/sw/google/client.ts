@@ -46,6 +46,8 @@ export interface RequestOptions {
   json?: unknown;
   body?: BodyInit;
   headers?: Record<string, string>;
+  /** Resolve with the reply's bytes instead of parsing JSON (file exports). */
+  binary?: boolean;
 }
 
 const isOffline = (): boolean => globalThis.navigator?.onLine === false;
@@ -130,6 +132,17 @@ export async function googleRequest<T = unknown>(
       const error = await toGoogleError(res);
       if (error.retryAfter !== undefined) holdAll(error.retryAfter * SECOND_MS);
       throw error;
+    }
+    if (options.binary) {
+      try {
+        return (await res.arrayBuffer()) as T;
+      } catch (error) {
+        const timedOut =
+          error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name);
+        throw timedOut
+          ? new NetworkError('timeout')
+          : new GoogleError(res.status, undefined, 'Reply body unreadable');
+      }
     }
     let text = '';
     if (res.status !== 204) {

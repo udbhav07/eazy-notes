@@ -17,6 +17,10 @@ const ALLOWED_HOSTS: ReadonlySet<string> = new Set([
   // Compared against (extension origin checks), never fetched.
   'chromewebstore.google.com',
   'chrome.google.com',
+  // The SVG namespace name for the popup's icons, never fetched.
+  'www.w3.org',
+  // The developer's site: a footer link the user opens, never fetched.
+  'udbhavsai.com',
   new URL(PRIVACY_POLICY_URL).hostname,
   new URL(SUPPORT_URL).hostname,
 ]);

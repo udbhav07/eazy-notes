@@ -1,6 +1,7 @@
 import type { Note, QueueOpKind } from './types.ts';
 
-export type ListFilter = 'active' | 'all' | 'failed';
+/** The History filter: the active notebook, every notebook, notes not yet in Docs, or one notebook. */
+export type ListFilter = 'active' | 'all' | 'unsynced' | `nb:${string}`;
 
 export type GoogleState = {
   status: 'disconnected' | 'connecting' | 'connected' | 'reconnect';
@@ -32,7 +33,8 @@ export type Notice = {
 /** One sync error for "Copy debug info". Never content, titles, URLs or tokens (§14). */
 export type ErrorLogEntry = { at: number; opKind: QueueOpKind; errorClass: string; code: string };
 
-export type PendingExport = { url: string; all: boolean };
+/** `uninstall`: remove the extension once this download completes (Settings → Remove). */
+export type PendingExport = { url: string; all: boolean; uninstall?: true };
 export type PopupIntent = { view: 'switcher' | 'grant'; at: number };
 export type PendingSave = { tabId: number; frameId: number; mode: 'A' | 'B'; at: number };
 
@@ -60,11 +62,12 @@ type LocalSchema = {
   listFilter: ListFilter;
   google: GoogleState;
   docCache: Record<string, DocCacheEntry>;
-  lastExportAt: number;
   pendingAlerts: PendingAlerts;
   notices: Notice[];
   errorLog: ErrorLogEntry[];
   fallbackEnabled: boolean;
+  /** False while the user has paused Google Drive sync; unset means on. */
+  driveSync: boolean;
 };
 
 /** `chrome.storage.session` keys (Architecture §5.4). */
@@ -114,11 +117,11 @@ export const local = accessors<LocalSchema>(() => chrome.storage.local, {
   listFilter: true,
   google: true,
   docCache: true,
-  lastExportAt: true,
   pendingAlerts: true,
   notices: true,
   errorLog: true,
   fallbackEnabled: true,
+  driveSync: true,
 });
 
 export const session = accessors<SessionSchema>(() => chrome.storage.session, {

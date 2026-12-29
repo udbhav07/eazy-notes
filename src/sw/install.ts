@@ -5,23 +5,9 @@ import { createNotebook } from '../shared/db.write.ts';
 import { nameKey } from '../shared/names.ts';
 import { local } from '../shared/storage.ts';
 import { checkAccount } from './google/auth.ts';
+import { refreshSaveMenu } from './menu.ts';
 import { sweep } from './notebooks.ts';
 import { kick } from './sync/runner.ts';
-
-export const SAVE_MENU_ID = 'save-selection';
-
-function createSaveMenu(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    chrome.contextMenus.create(
-      { id: SAVE_MENU_ID, title: text.menuSave, contexts: ['selection'] },
-      () => {
-        const error = chrome.runtime.lastError;
-        if (error) reject(new Error(`contextMenus.create failed: ${error.message}`));
-        else resolve();
-      },
-    );
-  });
-}
 
 /** Opens (and migrates) the DB, then creates Inbox and makes it active if either is missing. */
 export async function ensureInbox(now: number): Promise<void> {
@@ -63,11 +49,6 @@ async function openWelcome(): Promise<void> {
   await chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
 }
 
-async function recreateSaveMenu(): Promise<void> {
-  await chrome.contextMenus.removeAll();
-  await createSaveMenu();
-}
-
 /**
  * `runtime.onInstalled`, every reason (§6.3). Settings migrate on every reason: a fresh install just gets stamped. Removing all menus first means a reload or an
  * update never hits a duplicate-id error. The welcome tab opens only on install (M-48). Inbox and the menu are set up independently, so a
@@ -80,7 +61,7 @@ export async function onInstalled(details: chrome.runtime.InstalledDetails): Pro
     ...migration,
     ...(await Promise.allSettled([
       ensureInbox(Date.now()),
-      recreateSaveMenu(),
+      refreshSaveMenu(),
       details.reason === 'install' ? openWelcome() : Promise.resolve(),
     ])),
   ];

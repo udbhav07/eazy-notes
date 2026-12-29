@@ -29,20 +29,20 @@ Source IDs in brackets (FR-n, NFR-n, D-n, P-n) are labels from the original requ
 
 **Saving text**
 - M-01 Save the selected text to the active notebook with one shortcut (default Ctrl+Shift+X / Cmd+Shift+X, changeable) [FR-1].
-- M-02 Save the selected text from the right-click menu item "Save to eazy-notes", shown only when text is selected [FR-2].
+- M-02 Save the selected text from the right-click menu item "Save to eazy-notes", shown only when text is selected. With 2 or more notebooks it is a submenu: the active notebook (labelled "(current)") and every other notebook, Inbox first, then by name. Picking one saves there without changing the active notebook [FR-2].
 - M-03 Keep formatting (code, lists, headings, bold/italic, links) on pages where the selection can be read directly. Save plain text everywhere else; there, a right-click save gets Chrome's own copy of the selected text, which can lose line breaks [FR-2, FR-5].
 - M-04 Save text selected inside text boxes. Never read password fields [FR-7].
-- M-05 Say "Nothing selected" and save nothing when the selection is empty or only spaces [FR-4].
+- M-05 Say "Nothing selected. Highlight some text first, then press the shortcut." and save nothing when the selection is empty or only spaces [FR-4].
 - M-06 Make the shortcut work in Google Docs/Sheets/Slides and drawing-style apps by having the page copy the selection itself. The user still presses one key, and their previous clipboard text is put back afterwards [FR-8].
 - M-07 Make the shortcut work in Chrome's PDF viewer and in embedded frames from other sites: the user presses Ctrl+C first, then the shortcut. Chrome doesn't let add-ons see the selection inside the PDF viewer or run code in frames from other sites, so the add-on can't copy for the user there. Right-click works there with no extra step [FR-8].
 - M-08 Ask for clipboard access only the first time M-06/M-07 needs it, or when the user turns on "Make the shortcut work in PDFs and Google Docs". Chrome's prompt reads "Read data you copy and paste". If the popup can't open by itself to ask, the toast says "Click the eazy-notes icon to finish setup". Finish the save right after the user allows it [FR-8]. "Not now" only skips that one save: the next time the shortcut needs clipboard access, it asks again. With the switch off, the shortcut never asks and never reads the clipboard; it shows the "Can't read the selection here" message instead.
-- M-09 Refuse a save when nothing new was copied (nothing was copied, or, when you had to copy the text yourself, it's the same text as the last copy-fallback save): "Press <copy key> first, or right-click → Save to eazy-notes", where <copy key> is Ctrl+C, or ⌘C on Mac [FR-8].
+- M-09 Refuse a save when nothing new was copied (nothing was copied, or, when you had to copy the text yourself, it's the same text as the last copy-fallback save): "This page hides selected text from extensions. To save it, press <copy key> to copy it, then press the save shortcut again. Or right-click → Save to eazy-notes.", where <copy key> is Ctrl+C, or ⌘C on Mac [FR-8].
 - M-10 Store each note with its text or image, page title, address, time, notebook and sync status [FR-3].
 
 **Screenshots**
 - M-11 Dim the page on a shortcut (default Ctrl+Shift+S), show a crosshair cursor and let the user drag a rectangle. Esc cancels silently (no toast). While the screenshot is in progress the page can't be scrolled, clicked or typed into [FR-9].
 - M-12 Save exactly that rectangle, unchanged, as an image note. The dimming layer never shows in the image, and the crop is exact at any display scaling or page zoom [FR-10].
-- M-13 Treat a drag smaller than 5×5 px as a silent cancel (no toast, no note). Say "Too fast, try again" when screenshots are taken faster than Chrome allows (about 2 a second) [FR-10, §4.2].
+- M-13 Treat a drag smaller than 5×5 px as a silent cancel (no toast, no note). Say "Chrome allows about 2 screenshots a second. Wait a moment and try again." when screenshots are taken faster than Chrome allows [FR-10, §4.2].
 - M-14 Show image notes as thumbnails. Clicking one opens it full size in a new tab [FR-11].
 
 **Notebooks**
@@ -62,35 +62,31 @@ Source IDs in brackets (FR-n, NFR-n, D-n, P-n) are labels from the original requ
 - M-21 Delete a notebook after confirmation. Its notes move to Inbox in the add-on only, and the Doc stays in Drive untouched. Rename and delete are in v1 so a typo in a name is never permanent [FR-17].
 
 **Save notification (toast)**
-- M-22 Show a black toast in the bottom-right for ~2 seconds after every save: "Added to <notebook> notes" (never "notes notes": if the name already ends in "notes", it isn't repeated, so a notebook called "React notes" gives "Added to React notes"). While the computer is offline the note can't sync yet, so the toast says "Added to queue, waiting for internet connection for saving to <notebook> notes" (same no-"notes notes" rule). While Google isn't connected (never connected, disconnected, or access lost) and the note therefore can't reach Docs, the toast says "Added to queue, Please connect with google drive for saving to <notebook> notes" (same no-"notes notes" rule); when the user is both not connected and offline, this wording wins over the offline one. Copy-fallback saves also show the first few words of what was saved, so a wrong save is obvious: 'Added to React notes: "useEffect runs after…"' (offline: 'Added to queue, waiting for internet connection for saving to React notes: "useEffect runs after…"'; not connected: 'Added to queue, Please connect with google drive for saving to React notes: "useEffect runs after…"') [FR-18, D-11].
+- M-22 Show a black toast in the bottom-right for about 4 seconds after every save (error toasts stay about 5 seconds): "Added to <notebook> notes" (never "notes notes": if the name already ends in "notes", it isn't repeated, so a notebook called "React notes" gives "Added to React notes"). When the note can't reach Docs yet, a second sentence says why: Google Drive sync off → "Google Drive sync is off, so it's saved on this computer."; Google not connected (never connected, disconnected, or access lost) → "Saving to Google Docs is queued up. Please connect your Google account."; offline → "Saving to Google Docs is queued up. Please connect to the Internet." The first that applies, in that order, wins. Copy-fallback saves also show the first few words of what was saved, so a wrong save is obvious: 'Added to React notes: "useEffect runs after…"', followed by the same second sentence when one applies [FR-18, D-11].
   - The toast then fades out. A new toast replaces the one showing; toasts never stack. The toast never takes focus.
 - M-23 Use the same toast for errors. Where a page can't show a toast, put a ✓ or "!" on the toolbar icon for 2 seconds instead [FR-18].
 
 **Popup**
-- M-24 List notes newest first: a snippet (the first ~2 lines) or thumbnail, source title, relative time ("5 min ago") and a sync icon. Every sync icon has a text label: "Synced", "Waiting to sync" or "Sync failed: <reason>. Retry" [FR-19].
+- M-24 List notes newest first, each as a card: a snippet (the first ~2 lines) or thumbnail, source title, the site's name (e.g. "react.dev"), relative time ("5 min ago") and a sync icon. Every sync icon has a text label: "Synced", "Waiting to sync" or "Sync failed: <reason>. Retry". Text notes have a **Copy** button that copies the note as Markdown; "Copy shown notes as Markdown" copies every note the current filter and search show [FR-19].
 - M-25 Open a note's original page in a new tab from its source title [FR-20].
 - M-26 Delete a note with 5 seconds to undo. Undo can be reached with Tab [FR-21].
 - M-27 Search note text, page title and address (case doesn't matter) within the current filter [FR-22].
-- M-28 Filter the list by: active notebook (the default), All notebooks, or Didn't sync. Labels: "Showing: <active notebook> ▾", "All notebooks", "Didn't sync" [FR-15].
-- M-29 Show the active notebook, Google connection state, and how many notes are waiting or failed, together on one line (e.g. "Offline · 3 waiting · 1 didn't sync") [§4.5]:
-  - Not connected: "Not connected · N will sync when you connect", with **Connect**. It always shows, also when no notes are waiting (then just "Not connected").
-  - While not connected (also after access is lost) and at least 1 note is waiting, the list also shows a warning banner: "Please connect your Google account. N notes are waiting to be saved to Google Docs." (N = notes waiting), with **Connect**. It can't be dismissed and goes away once Google is connected or nothing is waiting (M-53).
-  - Connecting: "Connecting to Google…".
-  - Syncing: "Syncing N…".
-  - Offline or waiting: "Offline · N waiting", with **Retry now**.
-  - Access lost: "Reconnect Google", then the reason when it is known (only the wrong-account text, when a different Google account is signed in; other sign-in failures show no reason), with **Reconnect**.
-  - Drive full: "Google Drive is full. Free space, then retry", with **Retry now**.
-  - When any note failed, "· N didn't sync" is added. Clicking it selects the Didn't sync filter.
-- M-30 Link to "Open <notebook> in Google Docs" and "Open Drive folder" once connected. "Open <notebook> in Google Docs" stays hidden until that notebook has a Doc [§4.5].
+- M-28 Under a **History** heading with the shown note count, filter the list with one flat dropdown: "All notebooks", "Not synced" (waiting or failed), then every notebook (Inbox first, then by name), each with its note count. The active notebook is the default [FR-15].
+- M-29 The top of the popup shows, in this order [§4.5]:
+  - "Current notebook" with a large dropdown naming the active notebook (opens the notebook picker), a **+** button that opens an inline "New notebook name" field with **Create** and **Cancel** (the new notebook becomes active), and a larger Settings gear.
+  - A **Google Drive sync** card with an on/off switch (M-54) and a status line with a dot: "Connected · all notes synced", "Saving N notes to Google Docs…", "Not connected", "Not connected · N notes waiting", "Offline · N notes waiting", "Connecting to Google…", "Paused · Google Drive is full", or with the switch off "Paused · notes are saved on this computer only". When any note failed, "· N didn't sync" is added; clicking it selects the Not synced filter.
+  - Not connected with nothing waiting: **Connect** sits in the card.
+  - When saving is held up, an orange warning bar under the card says why, with its button: not connected and notes waiting → "Saving to Google Docs is queued up. Please connect your Google account." with **Connect**; offline with notes waiting → "Saving to Google Docs is queued up. Please connect to the Internet." with **Retry now**; access lost → "Reconnect Google" plus the wrong-account text when known, with **Reconnect**; Drive full → "Google Drive is full. Free space, then retry", with **Retry now**. The bar can't be dismissed and goes away when the cause is gone (M-53).
+- M-30 Show two large buttons, "Open <notebook> notebook in Google Docs" (wrapping onto several lines for long names) and "Open Drive folder". Each stays in place, greyed out, while it can't be used: Google not connected, Drive sync off, or (Docs button) that notebook has no Doc yet [§4.5].
 - M-31 Show empty states: "No notes yet. Select text and press <your save shortcut>." (the user's actual shortcut) and "No notes match" [§4.5, D-25].
-- M-32 Follow the computer's light/dark setting (the toast is always black) [§4.5].
-- M-33 Provide Settings: Google connect/disconnect/reconnect, account email and "Open Drive folder"; the notebook list with rename/delete; all 4 shortcuts with their current keys, each with a **Change** button that opens Chrome's shortcut page (Chrome doesn't let add-ons change their own shortcuts); the copy-fallback switch; export and last backup; About (one-way sync line, uninstall warning, support link, privacy policy link, "Copy debug info", version) [FR-23].
+- M-32 Use one dark theme with blue accents in the popup and the welcome page, whatever the computer's light/dark setting (the toast is always black). The popup scrolls as one page, and its footer reads "Eazy Notes developed by Udbhav Sai K", the name linking to https://udbhavsai.com [§4.5].
+- M-33 Provide Settings: Google connect/disconnect/reconnect, account email and "Open Drive folder"; the notebook list with rename/delete; all 4 shortcuts with their current keys, each with a **Change** button that opens Chrome's shortcut page (Chrome doesn't let add-ons change their own shortcuts); the copy-fallback switch with an explanation of where it applies (Docs/Sheets/Slides copy automatically; PDFs and some embedded frames need the copy key first); **Downloads** (M-34); About (version, one-way sync line, uninstall warning, support link, privacy policy link, "Copy debug info"); **Remove extension** (M-55). Each section is a card, and shortcuts show as key caps [FR-23].
   - The shortcut keys are read again every time the popup opens, so they're always current. Text everywhere shows the user's actual keys, because fixed text would be wrong on a Mac and after the user changes a key.
   - The 4th shortcut opens the popup and has no default key; the user can set one.
 
-**Export and backup**
-- M-34 Export one notebook or all notebooks as one zip download containing a Markdown file and the images. Notes are grouped by notebook, then by source page, in time order, with each page's title, address and date. The Markdown shows the images by linking to them inside the zip, so they appear once it's unzipped. One zip means one download, with no "Save as" prompt per file even when Chrome's "Ask where to save" is on [FR-24, FR-25, D-10].
-- M-35 Settings always shows "Last backup: N days ago" (or "Never") with **Export now**. While Google isn't connected, the note list also shows this reminder as a banner, highlighted after 7 days or when it says "Never". Only an all-notebooks export resets it, so exporting one small notebook doesn't silence the reminder [FR-26, D-8, D-27].
+**Downloads and backup**
+- M-34 Download one notebook or all notebooks. The list has "Download <notebook> notebook" (shown while a notebook is picked in the filter) and "Download all notebooks"; Settings → Downloads has a notebook menu and **Download…**. Each asks for a format: "Local copy (.md + images)" is one zip with one Markdown file per notebook, named after it (`<notebook>.md`), plus an `images/` folder; notes are grouped by source page, in time order, with each page's title, address and date, and images are linked inside the zip. "Google Docs copy (.docx)" downloads the notebook's Google Doc as .docx (several notebooks → one zip), including edits made in Docs; it is greyed out, with the reason, while Google isn't connected, Drive sync is off, or the notebook has no Doc. One zip means one download, with no "Save as" prompt per file even when Chrome's "Ask where to save" is on [FR-24, FR-25, D-10].
+- M-35 (Removed 2026-12-29 at the user's request.) There is no "Last backup" line or backup banner. While Google is connected the Google Docs are the backup; while it isn't, the not-connected warning (M-29) asks the user to connect, and the download buttons (M-34) make a local copy on demand [FR-26].
 
 **Google Docs sync**
 - M-36 Connect with the Google account Chrome is signed into, asking for access only to files the add-on creates [FR-29].
@@ -104,6 +100,8 @@ Source IDs in brackets (FR-n, NFR-n, D-n, P-n) are labels from the original requ
 - M-44 Show clear messages for Drive full, Doc too big and no internet [FR-33].
 - M-45 Disconnect: stop syncing and sign out, keeping local notes and Docs. Notes saved while disconnected sync on the next connect, with no confirmation, because sync only adds to Docs [FR-34, D-7].
 - M-46 Recreate a Doc or folder the user deleted in Drive, and tell the user once in a banner they can dismiss [FR-35].
+- M-54 A **Google Drive sync** switch on the popup's Drive card (on by default). Off pauses syncing: notes are kept on this computer, nothing is sent to Google, the toolbar "!" for not connected is not shown, and the Docs/Drive buttons and the Google Docs download are greyed out. Turning it back on syncs everything that waited [FR-32].
+- M-55 Settings → **Remove extension** opens a dialog that warns how many notes on this computer will be deleted (the Google Docs are not touched), with "Download all notes, then remove" (downloads the local copy of all notebooks, then asks Chrome to remove the add-on), "Remove without downloading" and Cancel. Chrome asks the user to confirm the removal either way [FR-28].
 - M-53 Alert the user right away when a note becomes ⚠ or when Drive is full. Use a Chrome system notification under the title **eazy-notes** showing the message, put a "!" on the toolbar icon, and add the same message as a second line on the next save's black toast [FR-33a, D-24]. The messages:
   - "N notes didn't sync. Open eazy-notes to retry." (N = how many notes are failed now).
   - "Google Drive is full. Notes are waiting to sync." (once per Drive-full pause, removed when the pause ends).
@@ -112,7 +110,7 @@ Source IDs in brackets (FR-n, NFR-n, D-n, P-n) are labels from the original requ
 - M-47 Warn when a Doc is about 80% full: "React Doc is almost full. Create a new notebook (e.g. React 2) soon." [FR-36, D-9].
 
 **First run**
-- M-48 Open a welcome page on install with: the 3 shortcuts (and a note when one couldn't be set), how notebooks work, Connect Google, a "pin to toolbar" hint, the copy-fallback switch and the uninstall warning [FR-37, D-17].
+- M-48 Open a welcome page on install. A header ("Welcome to eazy-notes", one line on what it does, "Installed and ready"), then three numbered steps: **Pin it to your toolbar** (a small picture of Chrome's toolbar and the pin hint, or "Done" when already pinned), **Save your first note** (the save shortcut as large key caps, plus the right-click option), **Connect Google** (marked Optional, with Connect and "Skip for now: your notes are kept on this computer…"). Below: all 3 shortcuts (with a note when one couldn't be set and **Change shortcuts**), how notebooks work, the copy-fallback switch with its explanation, and "Keep a backup" with the uninstall warning [FR-37, D-17].
   - A "Change shortcuts" link to Chrome's shortcut page is always shown. If a shortcut couldn't be set, the link is also highlighted with a warning.
   - The pin hint shows only while the icon isn't pinned. Pinning matters because the quick switcher appears under the toolbar icon.
 
@@ -146,7 +144,7 @@ Source IDs in brackets (FR-n, NFR-n, D-n, P-n) are labels from the original requ
   - A screenshot is viewable by anyone with its unguessable link for a few seconds while it's added to a Doc. It's always deleted afterwards, including after a crash [FR-31, NFR-12].
   - The add-on has no access to any website until the user presses a shortcut or uses right-click there [NFR-3]. That's why sync alerts use a system notification instead of a pop-up on the page.
 - **Clipboard restore:** text on the clipboard is put back after the add-on copies. An image on the clipboard is not [FR-8].
-- **Uninstalling deletes local notes.** The Docs and exports are the backups. The welcome page and Settings say so [FR-28].
+- **Uninstalling deletes local notes.** The Docs and downloads are the backups. The welcome page, Settings → About and the Remove extension dialog (M-55) say so [FR-28].
 - **Notes survive browser restarts and add-on updates.** Updates convert old data without losing any [FR-28, NFR-13].
 - **Pages the add-on can't reach** (Chrome's own pages, the Web Store, other add-ons' pages, local files by default): no toast or screenshot, just a "!" on the icon. The quick switcher still works there [P-2, FR-14].
 - **Screenshots** capture only the visible part of the tab [§4.2].
@@ -161,17 +159,18 @@ Source IDs in brackets (FR-n, NFR-n, D-n, P-n) are labels from the original requ
 1. **Start a topic:** Ctrl+Shift+Y → type "rea" → Enter → toast "Now saving to React".
 2. **Save text:** select text → Ctrl+Shift+X → "Added to React notes" → a few seconds later it's a new paragraph at the end of the React Doc.
 3. **Screenshot:** Ctrl+Shift+S → drag a rectangle → "Added to React notes" → the image appears in the React Doc.
-4. **Offline:** save 5 notes on a train → each toast says "Added to queue, waiting for internet connection for saving to React notes" and each note shows ⏳ → back online → they sync in order → ✓.
+4. **Offline:** save 5 notes on a train → each toast says "Added to React notes. Saving to Google Docs is queued up. Please connect to the Internet." and each note shows ⏳ → back online → they sync in order → ✓.
 5. **Fix a wrong save:** the toast says "Added to Inbox notes" → open the popup → Move to… on the note → type "rea" → Enter (or "Create "React"") → "Moved to React notes" → it leaves the Inbox Doc and appears at the end of the React Doc.
 6. **Read later:** open the eazy-notes Drive folder → one Doc per notebook, containing just the text and images in order.
 
 ## Screens
 - **Welcome page:** learn the shortcuts, connect Google, pin the icon, turn on the copy fallback.
-- **Popup – note list:** opened by clicking the toolbar icon. Check saves, search, filter, open the source, move, delete/undo, retry failed syncs.
+- **Popup – note list:** opened by clicking the toolbar icon. Check saves, search, filter, open the source, copy as Markdown, move, delete/undo, retry failed syncs, download, turn Google Drive sync on or off, create a notebook.
 - **Popup – notebook picker:** pick or create a notebook. Used as the quick switcher, the header dropdown and the Move to… dialog.
-- **Popup – settings:** opened from a ⚙ button; Back returns to the list. Google account, notebooks (rename/delete), shortcuts, copy fallback, export/backup, about.
+- **Popup – settings:** opened from a ⚙ button; Back returns to the list. Google account, notebooks (rename/delete), shortcuts, copy fallback, downloads, about, remove extension.
 - **Popup – permission request:** a short explanation and an **Allow** button for clipboard access, and **Not now**. Either one closes the popup.
 - **Popup – confirm:** confirm deleting a notebook, with **Delete** and **Cancel**.
+- **Popup – dialogs:** pick a download format (local copy or Google Docs copy); confirm removing the add-on (M-55).
 - **Image viewer:** see a screenshot full size.
 - **Toast** (on the page): confirms a save, a notebook switch or an error.
 - **Screenshot layer** (on the page): drag to pick a rectangle.
@@ -228,10 +227,10 @@ None open. All were settled with the founder on 2026-12-05 and are recorded as D
 - **Q-1 Retry limit:** 8 tries or 24 h; offline time doesn't count; retries resume when online [D-22].
 - **Q-2 Drive full:** pause all syncing, show Retry now, and alert the user [D-23].
 - **Q-3 Save speed:** under 0.2 s for normal saves, under 0.3 s for copy-fallback saves [D-28].
-- **Q-4 "Didn't sync" filter:** kept [FR-15].
+- **Q-4 "Didn't sync" filter:** kept, as "Not synced" (waiting or failed) in the flat filter (M-28) [FR-15].
 - **Q-5 Shortcut text:** the user's actual shortcut everywhere. Settings lists all 4, each with a Change button to Chrome's page [D-25].
 - **Q-6 Limits:** no limit on notebooks or notes [D-26].
-- **Q-7 Backup reminder:** only an all-notebooks export resets it [D-27].
+- **Q-7 Backup reminder:** removed (M-35, 2026-12-29) [D-27].
 - **Q-8 Support:** GitHub issues [D-29].
 - **Q-9 "FR-47":** a typo for FR-45, now fixed.
 - **Q-10 Prototype fallbacks:** all accepted in advance, except where no fallback exists (screenshots in Docs, and the two clipboard checks): then the founder decides. This PRD is updated after the prototype [D-30].

@@ -34,6 +34,8 @@ export type ErrorCode =
   | 'offline'
   // export / internal
   | 'export-failed'
+  | 'docs-unavailable'
+  | 'docs-too-big'
   | 'internal';
 
 /** Thrown by services; the Entry layer turns it into a Reply error. */

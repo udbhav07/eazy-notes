@@ -2,9 +2,9 @@ import { OFFSCREEN_IDLE_MS } from '../shared/constants.ts';
 import type { OffscreenReply, OffscreenRequest } from '../shared/messages.ts';
 import { AppError } from '../shared/errors.ts';
 import { readClipboard, writeClipboard } from './clipboard.ts';
-import { buildExportUrl } from './export.ts';
+import { buildDocsUrl, buildExportUrl } from './export.ts';
 
-type ExportRequest = Extract<OffscreenRequest, { type: 'buildExport' }>;
+type ExportRequest = Extract<OffscreenRequest, { type: 'buildExport' | 'buildDocsExport' }>;
 type SyncRequest = Exclude<OffscreenRequest, ExportRequest>;
 
 export const isOffscreenRequest = (message: unknown): message is SyncRequest => {
@@ -18,10 +18,23 @@ export const isOffscreenRequest = (message: unknown): message is SyncRequest => 
   );
 };
 
+const isDocsFile = (file: unknown): boolean => {
+  if (typeof file !== 'object' || file === null) return false;
+  const { name, base64 } = file as Record<string, unknown>;
+  return typeof name === 'string' && typeof base64 === 'string';
+};
+
 export const isExportRequest = (message: unknown): message is ExportRequest => {
   if (typeof message !== 'object' || message === null) return false;
-  const { target, type, notebookId } = message as Record<string, unknown>;
-  return target === 'offscreen' && type === 'buildExport' && typeof notebookId === 'string';
+  const { target, type, notebookId, files } = message as Record<string, unknown>;
+  if (target !== 'offscreen') return false;
+  if (type === 'buildExport') return typeof notebookId === 'string';
+  return (
+    type === 'buildDocsExport' &&
+    Array.isArray(files) &&
+    files.length > 0 &&
+    files.every(isDocsFile)
+  );
 };
 
 /** Zips being built plus blob URLs not yet revoked: the document must stay open while any exist. */
@@ -66,7 +79,7 @@ export function handleOffscreenRequest(
   }
 }
 
-/** Builds the export zip for the service worker and answers with its blob URL. */
+/** Builds an export (notes zip, or Google Docs files) for the service worker and answers with its blob URL. */
 export async function handleExportRequest(
   message: ExportRequest,
   senderUrl: string | undefined,
@@ -74,7 +87,10 @@ export async function handleExportRequest(
   if (senderUrl !== chrome.runtime.getURL(SW_SCRIPT)) return { ok: false, code: 'internal' };
   buildingCount++;
   try {
-    const url = await buildExportUrl(message.notebookId);
+    const url =
+      message.type === 'buildExport'
+        ? await buildExportUrl(message.notebookId)
+        : buildDocsUrl(message.files);
     liveUrls.add(url);
     return { ok: true, text: url };
   } catch (error) {

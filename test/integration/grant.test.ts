@@ -151,7 +151,9 @@ describe('hand-off start', () => {
     await saveWithoutPermission();
     expect(session.get('pendingSave')).toMatchObject({ tabId: 7, mode: 'B', frameId: 0 });
     expect(session.get('popupIntent')).toMatchObject({ view: 'grant' });
-    expect(toasts).toEqual(['One-time setup needed']);
+    expect(toasts).toEqual([
+      'One-time setup: allow eazy-notes to read what you copy, so it can save from this page',
+    ]);
     expect(await listNotes()).toEqual([]);
   });
 });
@@ -188,7 +190,9 @@ describe('Allow', () => {
     grantClipboard();
     await onPermissionsAdded(CLIPBOARD_READ);
     expect(await listNotes()).toEqual([]);
-    expect(toasts).toEqual(['One-time setup needed']);
+    expect(toasts).toEqual([
+      'One-time setup: allow eazy-notes to read what you copy, so it can save from this page',
+    ]);
   });
 
   it('drops the save when its tab is no longer active', async () => {
@@ -218,7 +222,12 @@ describe('Not now, denial and expiry', () => {
     onGrantPort(grant.port);
     grant.post({ type: 'denied' });
     grant.close();
-    await vi.waitFor(() => expect(toasts).toEqual(['One-time setup needed', CANT_READ]));
+    await vi.waitFor(() =>
+      expect(toasts).toEqual([
+        'One-time setup: allow eazy-notes to read what you copy, so it can save from this page',
+        CANT_READ,
+      ]),
+    );
     expect(session.has('pendingSave')).toBe(false);
   });
 
@@ -233,7 +242,9 @@ describe('Not now, denial and expiry', () => {
     await saveWithoutPermission();
     expect(session.get('pendingSave')).toMatchObject({ tabId: 7 });
     expect(session.get('popupIntent')).toMatchObject({ view: 'grant' });
-    expect(toasts.at(-1)).toBe('One-time setup needed');
+    expect(toasts.at(-1)).toBe(
+      'One-time setup: allow eazy-notes to read what you copy, so it can save from this page',
+    );
   });
 
   it('a popup closed before Allow counts as Not now', async () => {
@@ -241,7 +252,12 @@ describe('Not now, denial and expiry', () => {
     const grant = fakePort();
     onGrantPort(grant.port);
     grant.close();
-    await vi.waitFor(() => expect(toasts).toEqual(['One-time setup needed', CANT_READ]));
+    await vi.waitFor(() =>
+      expect(toasts).toEqual([
+        'One-time setup: allow eazy-notes to read what you copy, so it can save from this page',
+        CANT_READ,
+      ]),
+    );
     expect(session.has('pendingSave')).toBe(false);
   });
 
@@ -253,10 +269,15 @@ describe('Not now, denial and expiry', () => {
     grant.post({ type: 'requesting' });
     grant.close();
     await vi.advanceTimersByTimeAsync(PENDING_SAVE_MS - 1000);
-    expect(toasts).toEqual(['One-time setup needed']);
+    expect(toasts).toEqual([
+      'One-time setup: allow eazy-notes to read what you copy, so it can save from this page',
+    ]);
     expect(session.has('pendingSave')).toBe(true);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(toasts).toEqual(['One-time setup needed', CANT_READ]);
+    expect(toasts).toEqual([
+      'One-time setup: allow eazy-notes to read what you copy, so it can save from this page',
+      CANT_READ,
+    ]);
     expect(session.has('pendingSave')).toBe(false);
   });
 

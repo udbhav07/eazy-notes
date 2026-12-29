@@ -1,48 +1,27 @@
-import { BACKUP_REMINDER_DAYS } from '../../shared/constants.ts';
-import { errorMessage, lastBackup, text } from '../../shared/copy.ts';
+import { openDownloadDialog } from './downloadDialog.ts';
+import { errorMessage, text } from '../../shared/copy.ts';
 import { listNotebooks } from '../../shared/db.ts';
-import { request } from '../../shared/messages.ts';
-import { local } from '../../shared/storage.ts';
-import { daysSince } from '../../shared/time.ts';
-
-type ChangeListener = Parameters<typeof chrome.storage.onChanged.addListener>[0];
-/** The previous render's listener, removed on re-render so they don't stack. */
-let listener: ChangeListener | undefined;
 
 const ALL = 'all';
 
-/** The "Last backup" line, and whether it is due: never exported, or 7 or more days ago (M-35). */
-export function backupReminder(
-  lastExportAt: number | undefined,
-  now: number,
-): { message: string; due: boolean } {
-  if (lastExportAt === undefined) return { message: text.lastBackupNever, due: true };
-  const days = daysSince(lastExportAt, now);
-  return { message: lastBackup(days), due: days >= BACKUP_REMINDER_DAYS };
-}
-
-/** Export one or all notebooks, and the "Last backup" line, always shown here (M-33, M-34, M-35). */
+/** Download one or all notebooks, as a local copy or a Google Docs copy (M-33, M-34). */
 export function exportSection(): HTMLElement {
   const root = document.createElement('div');
-  const backup = document.createElement('p');
   const picker = document.createElement('select');
   picker.setAttribute('aria-label', text.sectionExport);
   const exportButton = document.createElement('button');
   exportButton.type = 'button';
-  exportButton.textContent = text.exportNow;
+  exportButton.textContent = `${text.download}…`;
   const error = document.createElement('p');
   error.className = 'field-error';
   error.setAttribute('role', 'alert');
-  root.append(backup, picker, exportButton, error);
+  const started = document.createElement('p');
+  started.className = 'hint';
+  started.setAttribute('role', 'status');
+  root.append(picker, exportButton, error, started);
 
   const fail = (code: Parameters<typeof errorMessage>[0]): void => {
     error.textContent = errorMessage(code, 'other');
-  };
-
-  const renderBackup = async (): Promise<void> => {
-    const { message, due } = backupReminder(await local.lastExportAt.get(), Date.now());
-    backup.textContent = message;
-    backup.classList.toggle('due', due);
   };
 
   const renderOptions = async (): Promise<void> => {
@@ -58,20 +37,25 @@ export function exportSection(): HTMLElement {
     console.error(`[popup] ${what} failed`, failure);
   };
 
+  // Local copy or Google Docs copy, asked in a dialog.
   exportButton.addEventListener('click', () => {
     error.textContent = '';
-    exportButton.disabled = true;
-    request({ type: 'export', notebookId: picker.value || ALL })
-      .then((reply) => {
-        if (!reply.ok) fail(reply.error.code);
-      })
-      .catch((failure: unknown) => {
-        logFailure('export request')(failure);
-        fail('export-failed');
-      })
-      .finally(() => {
-        exportButton.disabled = false;
-      });
+    started.textContent = '';
+    const chosen = picker.selectedOptions[0];
+    const notebook =
+      chosen === undefined || chosen.value === ALL
+        ? undefined
+        : { id: chosen.value, name: chosen.textContent };
+    openDownloadDialog({
+      opener: exportButton,
+      notebook,
+      onStarted: () => {
+        started.textContent = text.downloadStarted;
+      },
+    }).catch((failure: unknown) => {
+      logFailure('download dialog')(failure);
+      fail('export-failed');
+    });
   });
   // Notebooks can be added or renamed while Settings is open.
   picker.addEventListener(
@@ -79,14 +63,6 @@ export function exportSection(): HTMLElement {
     () => void renderOptions().catch(logFailure('reading notebooks')),
   );
 
-  if (listener) chrome.storage.onChanged.removeListener(listener);
-  listener = (changes, area) => {
-    if (area === 'local' && 'lastExportAt' in changes) {
-      void renderBackup().catch(logFailure('reading last backup'));
-    }
-  };
-  chrome.storage.onChanged.addListener(listener);
   void renderOptions().catch(logFailure('reading notebooks'));
-  void renderBackup().catch(logFailure('reading last backup'));
   return root;
 }

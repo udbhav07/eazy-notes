@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { deleteDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { overlay, toast } from '../../../src/page/ui.ts';
-import { DB_NAME, INBOX_ID } from '../../../src/shared/constants.ts';
+import { DB_NAME, ERROR_TOAST_MS, INBOX_ID } from '../../../src/shared/constants.ts';
 import { getQueueHead, listNotes } from '../../../src/shared/db.ts';
 import { createNotebook } from '../../../src/shared/db.write.ts';
 
@@ -216,7 +216,13 @@ describe('takeScreenshot', () => {
 
     await takeScreenshot(TAB);
 
-    expect(toasts).toEqual([['Too fast, try again']]);
+    expect(toasts).toEqual([
+      [
+        'Chrome allows about 2 screenshots a second. Wait a moment and try again.',
+        '',
+        ERROR_TOAST_MS,
+      ],
+    ]);
     expect(await listNotes()).toEqual([]);
   });
 

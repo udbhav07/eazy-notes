@@ -1,10 +1,11 @@
 import {
   DB_CHANNEL,
+  DEVELOPER_URL,
   INBOX_ID,
   POPUP_INTENT_GRANT_MS,
   POPUP_INTENT_SWITCHER_MS,
 } from '../shared/constants.ts';
-import { text, versionLabel } from '../shared/copy.ts';
+import { text } from '../shared/copy.ts';
 import { getNotebook } from '../shared/db.ts';
 import { request, type Reply } from '../shared/messages.ts';
 import { local, session } from '../shared/storage.ts';
@@ -23,8 +24,8 @@ getNotebook(INBOX_ID).catch((error: unknown) => {
 type ViewName = 'list' | 'settings' | 'grant' | 'confirm' | 'switcher' | 'dropdown';
 
 const viewHost = document.getElementById('view');
-const footer = document.getElementById('version');
-if (!viewHost || !footer) throw new Error('popup.html is missing its containers');
+const credit = document.getElementById('credit');
+if (!viewHost || !credit) throw new Error('popup.html is missing its containers');
 const root: HTMLElement = viewHost;
 const title = document.getElementById('app-title');
 if (title) title.textContent = text.appName;
@@ -34,6 +35,7 @@ let current: ViewHandle | undefined;
 function show(view: ViewName): void {
   current?.dispose();
   current = undefined;
+  root.scrollTop = 0;
   const back = (): void => show('list');
   switch (view) {
     case 'list':
@@ -119,9 +121,13 @@ async function openHousekeeping(): Promise<void> {
   if (!badge.ok) console.error('[popup] refreshBadge failed', badge.error);
 }
 
-async function showVersion(output: HTMLElement): Promise<void> {
-  const reply = await request({ type: 'getDebugInfo' });
-  output.textContent = reply.ok ? versionLabel(reply.data.version) : reply.error.message;
+function showCredit(output: HTMLElement): void {
+  const link = document.createElement('a');
+  link.href = DEVELOPER_URL;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = text.creditName;
+  output.append(`${text.credit} `, link);
 }
 
 // The SW posts this when the hotkey is pressed while the popup is already open (§6.3).
@@ -152,6 +158,4 @@ firstView()
 openHousekeeping().catch((error: unknown) => {
   console.error('[popup] open housekeeping failed', error);
 });
-showVersion(footer).catch((error: unknown) => {
-  console.error('[popup] getDebugInfo failed', error);
-});
+showCredit(credit);
