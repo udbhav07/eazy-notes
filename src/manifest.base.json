@@ -2,6 +2,7 @@
   "manifest_version": 3,
   "name": "eazy-notes",
   "version": "0.1.0",
+  "description": "Save selected text and screenshots from any page into notebooks, and sync each notebook to its own Google Doc.",
   "minimum_chrome_version": "127",
   "background": { "service_worker": "sw.js" },
   "icons": {
