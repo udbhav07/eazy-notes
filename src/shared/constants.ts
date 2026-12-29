@@ -41,6 +41,8 @@ export const OFFSCREEN_IDLE_MS = 60 * SECOND_MS;
 // Popup (§6.3, PRD M-35)
 export const LIST_BATCH_SIZE = 100;
 export const SEARCH_DEBOUNCE_MS = 100;
+// Longest note text a list row shows; the service worker's snapshot cuts to the same length (§5.4).
+export const ROW_PREVIEW_CHARS = 300;
 export const BACKUP_REMINDER_DAYS = 7;
 
 // Google requests (§6.4, §7.4)

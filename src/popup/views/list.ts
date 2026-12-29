@@ -6,6 +6,7 @@ import { statusSlot } from '../components/statusSlot.ts';
 import {
   INBOX_ID,
   LIST_BATCH_SIZE,
+  ROW_PREVIEW_CHARS,
   SEARCH_DEBOUNCE_MS,
   UNDO_DELETE_MS,
 } from '../../shared/constants.ts';
@@ -27,10 +28,18 @@ import {
   getQueueHead,
   getThumb,
   listNotebooks,
+  listFirstPage,
   listNotes,
 } from '../../shared/db.ts';
 import { request } from '../../shared/messages.ts';
-import { local, type GoogleState, type ListFilter, type Notice } from '../../shared/storage.ts';
+import {
+  local,
+  session,
+  type GoogleState,
+  type ListFilter,
+  type ListSnapshot,
+  type Notice,
+} from '../../shared/storage.ts';
 import type { Note } from '../../shared/types.ts';
 
 const SAVE_COMMAND = 'save-selection';
@@ -89,6 +98,42 @@ export function emptyText(
     : noNotesYet(saveShortcut, platform);
 }
 
+/** What a row shows; equal signatures mean the existing row can stay as it is. */
+function rowSignature(note: Note): string {
+  return JSON.stringify([
+    note.id,
+    note.notebookId,
+    note.type,
+    note.plain.slice(0, ROW_PREVIEW_CHARS),
+    note.title,
+    note.url,
+    note.createdAt,
+    note.sync,
+    note.syncReason,
+  ]);
+}
+
+/** The snapshot rows for the view the popup opens into, or none when it is not that view. */
+function snapshotRows(
+  snapshot: ListSnapshot | undefined,
+  filter: ListFilter,
+  activeId: string,
+): Note[] | undefined {
+  // The header shows the snapshot's notebook name, so a snapshot of another notebook never paints.
+  if (!snapshot || filter === 'failed' || snapshot.notebookId !== activeId) return undefined;
+  return filter === 'all' ? snapshot.all : snapshot.notebook;
+}
+
+/** The snapshot is a cache: a missing or unreadable one just means the IndexedDB path. */
+async function readSnapshot(): Promise<ListSnapshot | undefined> {
+  try {
+    return await session.listSnapshot.get();
+  } catch (error) {
+    console.error('[popup] listSnapshot read failed', error);
+    return undefined;
+  }
+}
+
 async function readSaveShortcut(): Promise<string> {
   try {
     const commands = await chrome.commands.getAll();
@@ -106,6 +151,14 @@ async function readPlatform(): Promise<Platform> {
     console.error('[popup] getPlatformInfo failed', error);
     return 'other';
   }
+}
+
+function readBannerState(): Promise<[GoogleState | undefined, number | undefined, Notice[]]> {
+  return Promise.all([
+    local.google.get(),
+    local.lastExportAt.get(),
+    local.notices.get().then((value) => value ?? []),
+  ]);
 }
 
 async function readActive(): Promise<{ id: string; name: string }> {
@@ -129,6 +182,8 @@ export function renderList(
   handlers: { onSettings: () => void; onNotebook: () => void },
 ): ViewHandle {
   let loaded = false;
+  // False while `notes` holds only the first page: search, filters and counts wait for the rest.
+  let complete = false;
   let disposed = false;
   let notes: Note[] = [];
   let active: { id: string; name: string } = { id: INBOX_ID, name: text.inboxName };
@@ -469,7 +524,7 @@ export function renderList(
     const now = Date.now();
     const next = new Map<string, { signature: string; li: HTMLLIElement }>();
     for (const note of visible) {
-      const signature = JSON.stringify(note);
+      const signature = rowSignature(note);
       const old = rows.get(note.id);
       next.set(
         note.id,
@@ -487,7 +542,7 @@ export function renderList(
   };
 
   const readChanged = async (changed: ChangedNotes): Promise<void> => {
-    if (changed === 'all' || !loaded) {
+    if (changed === 'all' || !complete) {
       notes = await listNotes();
       return;
     }
@@ -501,26 +556,74 @@ export function renderList(
   };
 
   const apply = async (changed: ChangedNotes): Promise<void> => {
-    if (!loaded) {
-      [saveShortcut, platform] = await Promise.all([readSaveShortcut(), readPlatform()]);
-      filter = (await local.listFilter.get()) ?? 'active';
+    const firstLoad = !loaded;
+    // Everything the first paint needs is read at once; the note read is the slow one.
+    const settings = firstLoad
+      ? Promise.all([readSaveShortcut(), readPlatform()])
+      : Promise.resolve(undefined);
+    // Started now so the database's cold first read overlaps the storage reads below.
+    const notebooksRead = listNotebooks();
+    const queueRead = getQueueHead();
+    const snapshotRead = firstLoad ? readSnapshot() : Promise.resolve(undefined);
+    const [storedFilter, storedActive, snapshot] = await Promise.all([
+      firstLoad ? local.listFilter.get() : Promise.resolve(filter),
+      local.activeNotebookId.get(),
+      snapshotRead,
+    ]);
+    filter = storedFilter ?? 'active';
+    const viewFilter = filter;
+    const early = snapshotRows(snapshot, filter, storedActive ?? INBOX_ID);
+    if (firstLoad && snapshot && early) {
+      // First paint, before IndexedDB answers; counts, thumbnails and the connect banner wait for it.
+      [google, lastExportAt, noticeList] = await readBannerState();
+      notes = early;
+      active = { id: snapshot.notebookId, name: snapshot.notebookName };
+      complete = false;
+      loaded = true;
+      paint({ waiting: 0, failed: 0 }, false, viewFilter);
     }
     active = await readActive();
-    [google, lastExportAt, noticeList] = await Promise.all([
-      local.google.get(),
-      local.lastExportAt.get(),
-      local.notices.get().then((stored) => stored ?? []),
+    const firstPage =
+      firstLoad && filter !== 'failed'
+        ? listFirstPage(LIST_BATCH_SIZE, filter === 'active' ? active.id : undefined)
+        : undefined;
+    const [stored, notebook, head0, allNotebooks] = await Promise.all([
+      readBannerState(),
+      getNotebook(active.id),
+      queueRead,
+      notebooksRead,
+      settings.then((pair) => {
+        if (pair) [saveShortcut, platform] = pair;
+      }),
     ]);
-    docId = (await getNotebook(active.id))?.docId;
-    backoffOffline = (await getQueueHead())?.lastReason === 'offline';
-    for (const notebook of await listNotebooks()) notebookNames.set(notebook.id, notebook.name);
+    [google, lastExportAt, noticeList] = stored;
+    docId = notebook?.docId;
+    backoffOffline = head0?.lastReason === 'offline';
+    for (const item of allNotebooks) notebookNames.set(item.id, item.name);
+    if (firstPage) {
+      notes = await firstPage;
+      complete = false;
+      await syncUndoText();
+      if (disposed) return;
+      loaded = true;
+      // Counts need every note, so they stay hidden until the full list has loaded.
+      paint({ waiting: 0, failed: 0 }, false, viewFilter);
+    }
     await readChanged(changed);
     await syncUndoText();
     if (disposed) return;
     loaded = true;
+    complete = true;
+    paint(countSync(notes), true, filter);
+  };
+
+  const paint = (
+    sync: { waiting: number; failed: number },
+    full: boolean,
+    viewFilter: ListFilter,
+  ): void => {
     activeOption.textContent = showing(active.name);
     filterSelect.value = filter;
-    const sync = countSync(notes);
     head.update({
       notebookName: active.name,
       ...sync,
@@ -529,9 +632,10 @@ export function renderList(
       offline: !navigator.onLine || backoffOffline,
     });
     renderBanners();
-    renderConnectBanner(sync.waiting);
+    if (full) renderConnectBanner(sync.waiting);
     renderBackupBanner();
-    reconcile(false);
+    // A partial list only fits the view it was read for; a search or a changed filter waits for the full list.
+    if (full || (query.trim() === '' && filter === viewFilter)) reconcile(false);
   };
 
   const showError = (error: unknown): void => {
@@ -549,7 +653,7 @@ export function renderList(
     filter = next;
     filterSelect.value = next;
     shown = LIST_BATCH_SIZE;
-    reconcile(true);
+    if (complete) reconcile(true);
     local.listFilter.set(next).catch((error: unknown) => {
       console.error('[popup] listFilter write failed', error);
     });
@@ -561,7 +665,7 @@ export function renderList(
     searchTimer = setTimeout(() => {
       query = search.value;
       shown = LIST_BATCH_SIZE;
-      reconcile(true);
+      if (complete) reconcile(true);
     }, SEARCH_DEBOUNCE_MS);
   });
   filterSelect.addEventListener('change', () => {

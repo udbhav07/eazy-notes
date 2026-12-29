@@ -656,16 +656,18 @@ Goal: the speed, accessibility, durability and privacy targets are proven by tes
 
 ### T-9.5 — Fast popup open with many notes
 - PRD: Key rules (Speed); NFR-6
-- Architecture refs: §13 Popup speed, §15.3
-- Role: frontend
+- Architecture refs: §5.4 (`listSnapshot`), §13 Popup speed, §15.3
+- Role: full-stack
 - Depends on: T-9.1
 - Parallel-safe with: T-9.2, T-9.3
-- Files owned: `src/popup/views/list.ts`, `src/shared/db.ts` (a first-page read helper), `test/unit/popup/list.test.ts`, `test/unit/shared/db.test.ts`, `test/e2e/perf.spec.ts` (removes the `test.fail()` marker on the popup-open test)
+- Files owned: `src/popup/views/list.ts`, `src/popup/main.ts` (DB warm-up), `src/popup/components/noteRow.ts` (shared preview constant, reserved thumbnail box), `src/popup/popup.html` (reserved thumbnail box), `src/shared/constants.ts` (shared preview-length constant), `src/shared/db.ts` (a first-page read helper), `src/shared/storage.ts` (`listSnapshot` key), `src/sw/listSnapshot.ts` (new), `src/sw/index.ts` (one-line hookup), `test/unit/popup/list.test.ts`, `test/unit/shared/db.test.ts`, `test/unit/shared/storage.test.ts`, `test/unit/sw/listSnapshot.test.ts` (new), `test/e2e/perf.spec.ts` (removes the `test.fail()` marker on the popup-open test)
 - Steps:
   1. Add a `db.ts` helper that reads the first `PAGE_SIZE` notes from a reverse `byCreated` / `byNotebookCreated` cursor.
-  2. In `list.ts`, render that first page at once, then load the remaining notes in the background for search, filters and counts.
-  3. Remove the `test.fail()` marker from the popup-open perf test.
-- Done when: required commands pass, including e2e; the popup-open perf test meets 300 ms with its `test.fail()` marker removed; and search, filters and counts still cover all notes.
+  2. Add the `listSnapshot` session key to `storage.ts` and `src/sw/listSnapshot.ts`: the SW writes `{at, notebookId, notebookName, all, notebook}` (newest `PAGE_SIZE` live rows overall and in the active notebook; row fields only, text cut to the shared preview constant, no thumbnails) at SW start and, debounced (300 ms, 2 s max-wait, serialised), after `db` broadcasts or `activeNotebookId` changes (§5.4). Call it at top level in `src/sw/index.ts`.
+  3. In `main.ts`, start opening the database at once (warm-up).
+  4. In `list.ts`, render the snapshot first when it matches the current view (§13 rules), then the IndexedDB first page (reconciled through the existing row reuse), then load the remaining notes in the background for search, filters and counts. Thumbnails, counts, the connect banner, the Doc link and notebook notices wait for IndexedDB; reserve the thumbnail box size so rows don't jump.
+  5. Remove the `test.fail()` marker from the popup-open perf test.
+- Done when: required commands pass, including e2e; the popup-open perf test meets 300 ms with its `test.fail()` marker removed; search, filters and counts still cover all notes; the popup never writes `listSnapshot`; and with no matching snapshot the popup still renders from IndexedDB.
 - Commit point: one commit.
 
 ### T-9.4 — Store package and listing (human-in-the-loop)

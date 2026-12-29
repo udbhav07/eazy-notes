@@ -1,7 +1,7 @@
+import { ROW_PREVIEW_CHARS } from '../../shared/constants.ts';
 import { relativeTime, syncFailed, text } from '../../shared/copy.ts';
 import type { Note } from '../../shared/types.ts';
 
-const SNIPPET_MAX_CHARS = 300;
 const OPENABLE_PROTOCOLS: ReadonlySet<string> = new Set(['http:', 'https:', 'file:']);
 const FALLBACK_REASON = 'google-retry-limit';
 
@@ -102,7 +102,7 @@ export function noteRow(note: Note, now: number, actions?: RowActions): HTMLLIEl
     link.append(thumb);
     row.append(link);
   } else {
-    row.append(element('p', 'snippet', note.plain.slice(0, SNIPPET_MAX_CHARS)));
+    row.append(element('p', 'snippet', note.plain.slice(0, ROW_PREVIEW_CHARS)));
   }
 
   const time = element('time', 'time', relativeTime(note.createdAt, now));

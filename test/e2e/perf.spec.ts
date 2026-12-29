@@ -211,8 +211,6 @@ test('the popup opens in under 300 ms with 5,000 text notes and 500 images', asy
   context,
   extensionId,
 }) => {
-  // Known miss (median ~350 ms vs 300 ms): fixed by T-9.5, which removes this marker.
-  test.fail();
   const worker = await readyWorker(context);
   await seedNotes(worker, { texts: SEEDED_TEXTS, images: SEEDED_IMAGES });
   const samples: number[] = [];

@@ -59,6 +59,7 @@ describe('storage accessors', () => {
     expect(Object.keys(session).sort()).toEqual(
       [
         'lastFallbackHash',
+        'listSnapshot',
         'notConnectedBadge',
         'pendingExports',
         'pendingSave',

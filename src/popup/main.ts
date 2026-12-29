@@ -5,6 +5,7 @@ import {
   POPUP_INTENT_SWITCHER_MS,
 } from '../shared/constants.ts';
 import { text, versionLabel } from '../shared/copy.ts';
+import { getNotebook } from '../shared/db.ts';
 import { request, type Reply } from '../shared/messages.ts';
 import { local, session } from '../shared/storage.ts';
 import { notebookPicker } from './components/notebookPicker.ts';
@@ -12,6 +13,12 @@ import { renderConfirm } from './views/confirm.ts';
 import { renderGrant } from './views/grant.ts';
 import { parseChanged, renderList, type ViewHandle } from './views/list.ts';
 import { renderSettings } from './views/settings.ts';
+
+// Warms the shared database connection: its first read is slow on a large library, so it runs
+// while the page starts and storage is read. The result is unused.
+getNotebook(INBOX_ID).catch((error: unknown) => {
+  console.error('[popup] db warm-up failed', error);
+});
 
 type ViewName = 'list' | 'settings' | 'grant' | 'confirm' | 'switcher' | 'dropdown';
 

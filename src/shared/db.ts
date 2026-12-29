@@ -97,6 +97,27 @@ export async function listNotesInNotebook(notebookId: string): Promise<Note[]> {
   return notes.filter(isLive).reverse();
 }
 
+/**
+ * The newest `limit` non-deleted notes, in one notebook or (when `notebookId` is omitted) in all,
+ * read with a reverse cursor so a large library is not loaded whole.
+ */
+export async function listFirstPage(limit: number, notebookId?: string): Promise<Note[]> {
+  const db = await openDb();
+  const notes: Note[] = [];
+  let cursor =
+    notebookId === undefined
+      ? await db.transaction('notes').store.index('byCreated').openCursor(null, 'prev')
+      : await db
+          .transaction('notes')
+          .store.index('byNotebookCreated')
+          .openCursor(IDBKeyRange.bound([notebookId, -Infinity], [notebookId, Infinity]), 'prev');
+  while (cursor && notes.length < limit) {
+    if (isLive(cursor.value)) notes.push(cursor.value);
+    cursor = await cursor.continue();
+  }
+  return notes;
+}
+
 /** How many non-deleted notes are in each sync state. */
 export async function countBySync(): Promise<Record<SyncStatus, number>> {
   const counts: Record<SyncStatus, number> = { pending: 0, synced: 0, failed: 0 };

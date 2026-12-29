@@ -17,6 +17,7 @@ import type { Note } from '../../../src/shared/types.ts';
 vi.mock('../../../src/shared/db.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof db>()),
   listNotes: vi.fn(),
+  listFirstPage: vi.fn(() => Promise.resolve([])),
   listNotebooks: vi.fn(() => Promise.resolve([])),
   getNotebook: vi.fn(() => Promise.resolve(undefined)),
   getQueueHead: vi.fn(() => Promise.resolve(undefined)),
@@ -501,6 +502,7 @@ describe('not-connected banner', () => {
   async function show(notes: Note[], google?: { status: string }) {
     googleState = google;
     vi.mocked(db.listNotes).mockResolvedValue(notes);
+    vi.mocked(db.listFirstPage).mockResolvedValue(notes.slice(0, 100));
     const root = document.createElement('div');
     document.body.append(root);
     const view = renderList(root, { onSettings: () => undefined, onNotebook: () => undefined });
@@ -509,6 +511,186 @@ describe('not-connected banner', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     return { root, view };
   }
+
+  it('shows the first page before the full list loads, with no counts yet', async () => {
+    googleState = undefined;
+    const first = note({ id: 'first', sync: 'failed' });
+    vi.mocked(db.listFirstPage).mockResolvedValue([first]);
+    let release: (all: Note[]) => void = () => undefined;
+    vi.mocked(db.listNotes).mockReturnValue(new Promise((resolve) => (release = resolve)));
+    const root = document.createElement('div');
+    document.body.append(root);
+    renderList(root, { onSettings: () => undefined, onNotebook: () => undefined });
+    await vi.waitFor(() => expect(root.querySelector('.note')).not.toBeNull());
+    expect(root.querySelector('.link-button')?.hasAttribute('hidden')).toBe(true);
+    release([first, note({ id: 'second', sync: 'failed', createdAt: 1 })]);
+    await vi.waitFor(() => expect(root.querySelectorAll('.note')).toHaveLength(2));
+    expect(root.querySelector('.link-button')?.hasAttribute('hidden')).toBe(false);
+  });
+
+  describe('snapshot first paint', () => {
+    const snapshotRow = (id: string, plain: string) => ({
+      id,
+      notebookId: 'inbox',
+      type: 'text' as const,
+      plain,
+      title: 'T',
+      url: 'https://example.com',
+      createdAt: NOW,
+      sync: 'synced' as const,
+    });
+    let snapshot: unknown;
+
+    beforeEach(() => {
+      snapshot = {
+        at: 1,
+        notebookId: 'inbox',
+        notebookName: 'Inbox',
+        all: [snapshotRow('all-1', 'from all')],
+        notebook: [snapshotRow('snap-1', 'from snapshot')],
+      };
+      vi.stubGlobal('chrome', {
+        storage: {
+          local: { get: () => Promise.resolve({}) },
+          session: {
+            get: () => Promise.resolve(snapshot === undefined ? {} : { listSnapshot: snapshot }),
+          },
+          onChanged: { addListener: () => undefined, removeListener: () => undefined },
+        },
+        runtime: { getPlatformInfo: () => Promise.resolve({ os: 'linux' }) },
+        commands: { getAll: () => Promise.resolve([]) },
+      });
+    });
+
+    function open(): HTMLElement {
+      const root = document.createElement('div');
+      document.body.append(root);
+      renderList(root, { onSettings: () => undefined, onNotebook: () => undefined });
+      return root;
+    }
+
+    it('paints the snapshot before IndexedDB answers, with no counts', async () => {
+      vi.mocked(db.listFirstPage).mockReturnValue(new Promise(() => undefined));
+      vi.mocked(db.listNotes).mockReturnValue(new Promise(() => undefined));
+      const root = open();
+      await vi.waitFor(() =>
+        expect(root.querySelector('.snippet')?.textContent).toBe('from snapshot'),
+      );
+      expect(root.querySelector('.link-button')?.hasAttribute('hidden')).toBe(true);
+    });
+
+    it('paints the all-notebooks rows when the filter is "all"', async () => {
+      vi.mocked(db.listFirstPage).mockReturnValue(new Promise(() => undefined));
+      vi.mocked(db.listNotes).mockReturnValue(new Promise(() => undefined));
+      vi.stubGlobal('chrome', {
+        ...chrome,
+        storage: {
+          ...chrome.storage,
+          local: {
+            get: (key: string) =>
+              Promise.resolve(key === 'listFilter' ? { listFilter: 'all' } : {}),
+          },
+        },
+      });
+      const root = open();
+      await vi.waitFor(() => expect(root.querySelector('.snippet')?.textContent).toBe('from all'));
+    });
+
+    it('ignores a snapshot of another notebook and reads IndexedDB instead', async () => {
+      snapshot = { ...(snapshot as object), notebookId: 'other' };
+      vi.mocked(db.listFirstPage).mockResolvedValue([note({ id: 'db-1', plain: 'from db' })]);
+      vi.mocked(db.listNotes).mockResolvedValue([note({ id: 'db-1', plain: 'from db' })]);
+      const root = open();
+      await vi.waitFor(() => expect(root.querySelector('.snippet')?.textContent).toBe('from db'));
+      expect(root.querySelectorAll('.note')).toHaveLength(1);
+    });
+
+    it('renders from IndexedDB when there is no snapshot', async () => {
+      snapshot = undefined;
+      vi.mocked(db.listFirstPage).mockResolvedValue([note({ plain: 'from db' })]);
+      vi.mocked(db.listNotes).mockResolvedValue([note({ plain: 'from db' })]);
+      const root = open();
+      await vi.waitFor(() => expect(root.querySelector('.snippet')?.textContent).toBe('from db'));
+    });
+
+    it('corrects a stale snapshot, keeping the rows IndexedDB confirms', async () => {
+      const same = note({ id: 'snap-1', plain: 'from snapshot', createdAt: NOW });
+      snapshot = { ...(snapshot as object), notebook: [{ ...same }] };
+      const fresh = [note({ id: 'new', plain: 'new one', createdAt: NOW + 1 }), same];
+      let release: (rows: Note[]) => void = () => undefined;
+      vi.mocked(db.listFirstPage).mockReturnValue(new Promise((resolve) => (release = resolve)));
+      vi.mocked(db.listNotes).mockResolvedValue(fresh);
+      const root = open();
+      await vi.waitFor(() => expect(root.querySelector('.note')).not.toBeNull());
+      const kept = root.querySelector('[data-note-id="snap-1"]');
+      release(fresh);
+      await vi.waitFor(() => expect(root.querySelectorAll('.note')).toHaveLength(2));
+      expect(root.querySelector('[data-note-id="snap-1"]')).toBe(kept);
+    });
+
+    it('removes a snapshot row that IndexedDB no longer has', async () => {
+      const kept = note({ id: 'kept', plain: 'kept' });
+      snapshot = {
+        ...(snapshot as object),
+        notebook: [snapshotRow('gone', 'gone'), snapshotRow('kept', 'kept')],
+      };
+      vi.mocked(db.listFirstPage).mockResolvedValue([kept]);
+      vi.mocked(db.listNotes).mockResolvedValue([kept]);
+      const root = open();
+      await vi.waitFor(() => expect(root.querySelectorAll('.note')).toHaveLength(1));
+      expect(root.querySelector('[data-note-id="gone"]')).toBeNull();
+    });
+
+    it('ignores the snapshot for "failed" and shows the failed notes from the full list', async () => {
+      vi.stubGlobal('chrome', {
+        ...chrome,
+        storage: {
+          ...chrome.storage,
+          local: {
+            get: (key: string) =>
+              Promise.resolve(key === 'listFilter' ? { listFilter: 'failed' } : {}),
+          },
+        },
+      });
+      const failed = note({ id: 'bad', plain: 'failed one', sync: 'failed' });
+      vi.mocked(db.listNotes).mockResolvedValue([failed, note({ id: 'ok' })]);
+      const root = open();
+      await vi.waitFor(() => expect(root.querySelectorAll('.note')).toHaveLength(1));
+      expect(root.querySelector('.snippet')?.textContent).toBe('failed one');
+      expect(db.listFirstPage).not.toHaveBeenCalled();
+    });
+
+    it('does not paint the snapshot when it is of another notebook, even for "all"', async () => {
+      snapshot = { ...(snapshot as object), notebookId: 'other' };
+      vi.stubGlobal('chrome', {
+        ...chrome,
+        storage: {
+          ...chrome.storage,
+          local: {
+            get: (key: string) =>
+              Promise.resolve(key === 'listFilter' ? { listFilter: 'all' } : {}),
+          },
+        },
+      });
+      vi.mocked(db.listFirstPage).mockReturnValue(new Promise(() => undefined));
+      vi.mocked(db.listNotes).mockReturnValue(new Promise(() => undefined));
+      const root = open();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(root.querySelector('.note')).toBeNull();
+    });
+
+    it('survives a session read that throws', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.stubGlobal('chrome', {
+        ...chrome,
+        storage: { ...chrome.storage, session: { get: () => Promise.reject(new Error('no')) } },
+      });
+      vi.mocked(db.listFirstPage).mockResolvedValue([note({ plain: 'from db' })]);
+      vi.mocked(db.listNotes).mockResolvedValue([note({ plain: 'from db' })]);
+      const root = open();
+      await vi.waitFor(() => expect(root.querySelector('.snippet')?.textContent).toBe('from db'));
+    });
+  });
 
   beforeEach(() => {
     mockBrowser();

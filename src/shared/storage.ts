@@ -1,4 +1,4 @@
-import type { QueueOpKind } from './types.ts';
+import type { Note, QueueOpKind } from './types.ts';
 
 export type ListFilter = 'active' | 'all' | 'failed';
 
@@ -36,6 +36,23 @@ export type PendingExport = { url: string; all: boolean };
 export type PopupIntent = { view: 'switcher' | 'grant'; at: number };
 export type PendingSave = { tabId: number; frameId: number; mode: 'A' | 'B'; at: number };
 
+/** The fields a list row renders (§5.4). */
+export type SnapshotNote = Pick<
+  Note,
+  'id' | 'notebookId' | 'type' | 'plain' | 'title' | 'url' | 'createdAt' | 'sync' | 'syncReason'
+>;
+
+/** The popup's first paint: the newest rows of its two default views (§5.4). */
+export type ListSnapshot = {
+  at: number;
+  notebookId: string;
+  notebookName: string;
+  /** Newest live notes in every notebook. */
+  all: SnapshotNote[];
+  /** Newest live notes in `notebookId`. */
+  notebook: SnapshotNote[];
+};
+
 /** `chrome.storage.local` keys (Architecture §5.3). */
 type LocalSchema = {
   settingsVersion: number;
@@ -59,6 +76,8 @@ type SessionSchema = {
   pendingExports: Record<string, PendingExport>;
   /** Set while the not-connected "!" on the toolbar icon was put there by `refreshNotConnectedBadge`. */
   notConnectedBadge: true;
+  /** Written only by the service worker; the popup reads it (§5.4). */
+  listSnapshot: ListSnapshot;
 };
 
 export type StorageKey<T> = {
@@ -108,4 +127,5 @@ export const session = accessors<SessionSchema>(() => chrome.storage.session, {
   lastFallbackHash: true,
   pendingExports: true,
   notConnectedBadge: true,
+  listSnapshot: true,
 });

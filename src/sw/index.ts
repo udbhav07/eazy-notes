@@ -4,6 +4,7 @@ import { onGrantPort, onPermissionsAdded, onPermissionsRemoved } from './fallbac
 import { checkAccount } from './google/auth.ts';
 import { onInstalled, onStartup } from './install.ts';
 import { onRuntimeMessage } from './messages.ts';
+import { watchListSnapshot } from './listSnapshot.ts';
 import { onDownloadChanged } from './offscreenHost.ts';
 
 // Every listener is registered synchronously at the top level, so Chrome can wake this worker
@@ -51,3 +52,4 @@ chrome.notifications.onClicked.addListener((notificationId) => {
 
 // One place sees every queue write (DB channel) and every Google status write (storage).
 watchNotConnectedBadge();
+watchListSnapshot();
