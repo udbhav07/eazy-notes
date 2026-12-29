@@ -62,7 +62,7 @@ Source IDs in brackets (FR-n, NFR-n, D-n, P-n) are labels from the original requ
 - M-21 Delete a notebook after confirmation. Its notes move to Inbox in the add-on only, and the Doc stays in Drive untouched. Rename and delete are in v1 so a typo in a name is never permanent [FR-17].
 
 **Save notification (toast)**
-- M-22 Show a black toast in the bottom-right for ~2 seconds after every save: "Added to <notebook> notes" (never "notes notes": if the name already ends in "notes", it isn't repeated, so a notebook called "React notes" gives "Added to React notes"). Copy-fallback saves also show the first few words of what was saved, so a wrong save is obvious: 'Added to React notes: "useEffect runs after…"' [FR-18, D-11].
+- M-22 Show a black toast in the bottom-right for ~2 seconds after every save: "Added to <notebook> notes" (never "notes notes": if the name already ends in "notes", it isn't repeated, so a notebook called "React notes" gives "Added to React notes"). While the computer is offline the note can't sync yet, so the toast says "Added to queue, waiting for internet connection for saving to <notebook> notes" (same no-"notes notes" rule). While Google isn't connected (never connected, disconnected, or access lost) and the note therefore can't reach Docs, the toast says "Added to queue, Please connect with google drive for saving to <notebook> notes" (same no-"notes notes" rule); when the user is both not connected and offline, this wording wins over the offline one. Copy-fallback saves also show the first few words of what was saved, so a wrong save is obvious: 'Added to React notes: "useEffect runs after…"' (offline: 'Added to queue, waiting for internet connection for saving to React notes: "useEffect runs after…"'; not connected: 'Added to queue, Please connect with google drive for saving to React notes: "useEffect runs after…"') [FR-18, D-11].
   - The toast then fades out. A new toast replaces the one showing; toasts never stack. The toast never takes focus.
 - M-23 Use the same toast for errors. Where a page can't show a toast, put a ✓ or "!" on the toolbar icon for 2 seconds instead [FR-18].
 
@@ -74,6 +74,7 @@ Source IDs in brackets (FR-n, NFR-n, D-n, P-n) are labels from the original requ
 - M-28 Filter the list by: active notebook (the default), All notebooks, or Didn't sync. Labels: "Showing: <active notebook> ▾", "All notebooks", "Didn't sync" [FR-15].
 - M-29 Show the active notebook, Google connection state, and how many notes are waiting or failed, together on one line (e.g. "Offline · 3 waiting · 1 didn't sync") [§4.5]:
   - Not connected: "Not connected · N will sync when you connect", with **Connect**. It always shows, also when no notes are waiting (then just "Not connected").
+  - While not connected (also after access is lost) and at least 1 note is waiting, the list also shows a warning banner: "Please connect your Google account. N notes are waiting to be saved to Google Docs." (N = notes waiting), with **Connect**. It can't be dismissed and goes away once Google is connected or nothing is waiting (M-53).
   - Connecting: "Connecting to Google…".
   - Syncing: "Syncing N…".
   - Offline or waiting: "Offline · N waiting", with **Retry now**.
@@ -107,6 +108,7 @@ Source IDs in brackets (FR-n, NFR-n, D-n, P-n) are labels from the original requ
   - "N notes didn't sync. Open eazy-notes to retry." (N = how many notes are failed now).
   - "Google Drive is full. Notes are waiting to sync." (once per Drive-full pause, removed when the pause ends).
   - One notification per kind of problem: a newer one replaces the older one.
+  - Not connected is a different kind of "!": while Google isn't connected (never connected, disconnected, or access lost) and at least 1 note is waiting, the toolbar icon shows a "!" with no notification. Opening the popup clears the alert "!" above but not this one: it stays until Google is connected or nothing is waiting. If an alert "!" is also showing, opening the popup clears the alert and this one remains.
 - M-47 Warn when a Doc is about 80% full: "React Doc is almost full. Create a new notebook (e.g. React 2) soon." [FR-36, D-9].
 
 **First run**
@@ -159,7 +161,7 @@ Source IDs in brackets (FR-n, NFR-n, D-n, P-n) are labels from the original requ
 1. **Start a topic:** Ctrl+Shift+Y → type "rea" → Enter → toast "Now saving to React".
 2. **Save text:** select text → Ctrl+Shift+X → "Added to React notes" → a few seconds later it's a new paragraph at the end of the React Doc.
 3. **Screenshot:** Ctrl+Shift+S → drag a rectangle → "Added to React notes" → the image appears in the React Doc.
-4. **Offline:** save 5 notes on a train → each shows ⏳ → back online → they sync in order → ✓.
+4. **Offline:** save 5 notes on a train → each toast says "Added to queue, waiting for internet connection for saving to React notes" and each note shows ⏳ → back online → they sync in order → ✓.
 5. **Fix a wrong save:** the toast says "Added to Inbox notes" → open the popup → Move to… on the note → type "rea" → Enter (or "Create "React"") → "Moved to React notes" → it leaves the Inbox Doc and appears at the end of the React Doc.
 6. **Read later:** open the eazy-notes Drive folder → one Doc per notebook, containing just the text and images in order.
 
@@ -217,6 +219,7 @@ Source IDs in brackets (FR-n, NFR-n, D-n, P-n) are labels from the original requ
 - Exporting all notebooks produces one zip that opens with readable Markdown and every image.
 - The speed targets for saves and the popup are met (see Key rules).
 - A screenshot never stays public in Drive.
+- After Disconnect (or lost access), a save's toast says to connect Google Drive, the toolbar icon keeps a "!" and the popup shows a **Connect** banner for as long as notes are waiting.
 - When a note becomes ⚠ or Drive fills up, the user gets a notification titled "eazy-notes" right away, and the next save's toast repeats it.
 - The add-on is live on the Chrome Web Store with a privacy policy, after Google's brand verification is done (so users see no "unverified app" warning) [P-27].
 
@@ -233,7 +236,7 @@ None open. All were settled with the founder on 2026-12-05 and are recorded as D
 - **Q-9 "FR-47":** a typo for FR-45, now fixed.
 - **Q-10 Prototype fallbacks:** all accepted in advance, except where no fallback exists (screenshots in Docs, and the two clipboard checks): then the founder decides. This PRD is updated after the prototype [D-30].
 - **Q-11 Incognito:** Chrome's default; saves are kept and synced when allowed; the privacy policy says so [D-31].
-- **Q-12 How sync alerts reach the user:** system notification titled "eazy-notes" showing the message, plus a "!" badge, plus a second line on the next save's black toast [D-24].
+- **Q-12 How sync alerts reach the user:** system notification titled "eazy-notes" showing the message, plus a "!" badge, plus a second line on the next save's black toast [D-24]. (A separate, persistent "!" also shows while Google isn't connected and a note is waiting, M-53.)
 - **Q-13 Changing shortcuts:** a Change button opens Chrome's shortcut page [D-25].
 - **Q-14 When to alert:** only when a note becomes ⚠ or Drive-full pausing starts, never for retries still in progress [FR-33a].
 

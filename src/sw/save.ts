@@ -3,6 +3,10 @@ import { probe, type ProbeFacts } from '../page/probe.ts';
 import { toast } from '../page/ui.ts';
 import { DB_CHANNEL, INBOX_ID } from '../shared/constants.ts';
 import {
+  addedNotConnected,
+  addedNotConnectedWithPreview,
+  addedOffline,
+  addedOfflineWithPreview,
   addedTo,
   addedToWithPreview,
   errorMessage,
@@ -231,10 +235,15 @@ export async function announceSaved(
   copiedText?: string,
 ): Promise<void> {
   const alerts = await local.pendingAlerts.get();
+  const status = (await local.google.get())?.status ?? 'disconnected';
+  const [plain, withPreview] =
+    status === 'disconnected' || status === 'reconnect'
+      ? [addedNotConnected, addedNotConnectedWithPreview]
+      : navigator.onLine === false
+        ? [addedOffline, addedOfflineWithPreview]
+        : [addedTo, addedToWithPreview];
   const line =
-    copiedText === undefined
-      ? addedTo(notebook.name)
-      : addedToWithPreview(notebook.name, copiedText);
+    copiedText === undefined ? plain(notebook.name) : withPreview(notebook.name, copiedText);
   if (await showToast(tabId, line, alertLine(alerts))) {
     if (alerts) await local.pendingAlerts.remove();
   } else {

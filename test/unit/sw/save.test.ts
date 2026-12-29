@@ -12,7 +12,8 @@ import type { Notebook } from '../../../src/shared/types.ts';
 const runner = vi.hoisted(() => ({ kick: vi.fn() }));
 vi.mock('../../../src/sw/sync/runner.ts', () => runner);
 
-const { decide, saveFromMenu, saveSelection } = await import('../../../src/sw/save.ts');
+const { announceSaved, decide, saveFromMenu, saveSelection } =
+  await import('../../../src/sw/save.ts');
 type FrameFacts = Parameters<typeof decide>[0][number];
 
 const NO_FACTS: ProbeFacts = {
@@ -219,7 +220,10 @@ const notebook = (id: string, name: string): Notebook => ({
 beforeEach(async () => {
   await deleteDB(DB_NAME);
   await createNotebook(notebook(INBOX_ID, 'Inbox'));
-  storage = new Map([['activeNotebookId', INBOX_ID]]);
+  storage = new Map<string, unknown>([
+    ['activeNotebookId', INBOX_ID],
+    ['google', { status: 'connected' }],
+  ]);
   probeFrames = [frame(0, { hasFocus: true, selLen: 5 })];
   captured = { plain: 'Hello world', markdown: '**Hello** world' };
   probeFails = false;
@@ -232,6 +236,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ now: T0, toFake: ['Date', 'setTimeout'] });
   vi.stubGlobal('chrome', fakeChrome());
   vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
+  vi.stubGlobal('navigator', { onLine: true });
 });
 
 afterEach(() => {
@@ -417,5 +422,64 @@ describe('saveFromMenu', () => {
     await saveFromMenu(info({ selectionText: 'hunter2' }), TAB);
     expect(await listNotes()).toEqual([]);
     expect(toasts).toEqual([['Nothing selected']]);
+  });
+});
+
+describe('announceSaved offline wording', () => {
+  const nb = (name: string) => ({ id: 'nb', name }) as Notebook;
+  const offline = () => vi.stubGlobal('navigator', { onLine: false });
+
+  it('says it is queued when offline', async () => {
+    offline();
+    await announceSaved(TAB_ID, nb('React'), 'n1');
+    expect(toasts).toEqual([
+      ['Added to queue, waiting for internet connection for saving to React notes'],
+    ]);
+  });
+
+  it('adds the preview for copy-fallback saves when offline', async () => {
+    offline();
+    await announceSaved(TAB_ID, nb('React'), 'n1', 'useEffect');
+    expect(toasts).toEqual([
+      ['Added to queue, waiting for internet connection for saving to React notes: "useEffect"'],
+    ]);
+  });
+
+  it('never says "notes notes" offline', async () => {
+    offline();
+    await announceSaved(TAB_ID, nb('Meeting notes'), 'n1');
+    expect(toasts).toEqual([
+      ['Added to queue, waiting for internet connection for saving to Meeting notes'],
+    ]);
+  });
+
+  it('keeps the online wording when online', async () => {
+    await announceSaved(TAB_ID, nb('React'), 'n1');
+    expect(toasts).toEqual([['Added to React notes']]);
+  });
+
+  it('asks to connect Google when not connected', async () => {
+    storage.set('google', { status: 'reconnect' });
+    await announceSaved(TAB_ID, nb('React'), 'n1', 'useEffect');
+    expect(toasts).toEqual([
+      ['Added to queue, Please connect with google drive for saving to React notes: "useEffect"'],
+    ]);
+  });
+
+  it('treats a missing Google state as not connected', async () => {
+    storage.delete('google');
+    await announceSaved(TAB_ID, nb('Meeting notes'), 'n1');
+    expect(toasts).toEqual([
+      ['Added to queue, Please connect with google drive for saving to Meeting notes'],
+    ]);
+  });
+
+  it('prefers the not-connected text over the offline text', async () => {
+    storage.set('google', { status: 'disconnected' });
+    offline();
+    await announceSaved(TAB_ID, nb('React'), 'n1');
+    expect(toasts).toEqual([
+      ['Added to queue, Please connect with google drive for saving to React notes'],
+    ]);
   });
 });

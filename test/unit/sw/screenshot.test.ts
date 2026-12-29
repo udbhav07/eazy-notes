@@ -64,6 +64,8 @@ function fakeExecuteScript(injection: { func?: unknown; args?: unknown[] }): Pro
   return Promise.reject(new Error('unexpected injection'));
 }
 
+const STORED = { activeNotebookId: INBOX_ID, google: { status: 'connected' } };
+
 beforeEach(async () => {
   await deleteDB(DB_NAME);
   await createNotebook({
@@ -101,7 +103,7 @@ beforeEach(async () => {
     storage: {
       local: {
         get: (key: string) =>
-          Promise.resolve(key === 'activeNotebookId' ? { [key]: INBOX_ID } : {}),
+          Promise.resolve(key in STORED ? { [key]: STORED[key as keyof typeof STORED] } : {}),
         remove: () => Promise.resolve(),
       },
     },

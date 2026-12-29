@@ -78,7 +78,11 @@ beforeEach(async () => {
       },
     },
     storage: {
-      local: { get: () => Promise.resolve({}), set: () => Promise.resolve() },
+      local: {
+        get: (key: string) =>
+          Promise.resolve(key === 'google' ? { google: { status: 'connected' } } : {}),
+        set: () => Promise.resolve(),
+      },
       session: {
         get: (key: string) => Promise.resolve(session.has(key) ? { [key]: session.get(key) } : {}),
         set: (items: Record<string, unknown>) => {

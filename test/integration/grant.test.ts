@@ -72,7 +72,7 @@ beforeEach(async () => {
     lastUsedAt: now,
   });
   session = new Map();
-  localStore = new Map();
+  localStore = new Map([['google', { status: 'connected' }]]);
   toasts = [];
   clipboard = '';
   tab = { ...TAB };

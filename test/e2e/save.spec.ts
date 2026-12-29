@@ -10,7 +10,8 @@ import { expect, test } from './fixtures.ts';
 // dispatches the real onCommand event in the worker: index.ts → commands.ts → save.ts.
 
 const PAGES_DIR = resolve(import.meta.dirname, 'fixtures/pages');
-const ADDED_TO_INBOX = 'Added to Inbox notes';
+// A fresh profile has no Google account connected.
+const ADDED_TO_INBOX = 'Added to queue, Please connect with google drive for saving to Inbox notes';
 const NOTHING_SELECTED = 'Nothing selected';
 
 let server: Server;

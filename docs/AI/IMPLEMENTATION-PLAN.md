@@ -541,6 +541,36 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
 - Done when: required commands pass, and the PRD Done-means alert line is covered by a test.
 - Commit point: one commit.
 
+### T-7.11 — Offline and not-connected save toast
+- PRD: M-22
+- Architecture refs: §6.1 step 9, §6.3 "Copy fallback"
+- Role: backend
+- Depends on: T-6.3
+- Parallel-safe with: T-7.7, T-7.8, T-7.9, T-7.10
+- Files owned: `src/shared/copy.ts`, `src/sw/save.ts`, `test/unit/sw/save.test.ts`
+- Steps:
+  1. `copy.ts`: add the offline save text, "Added to queue, waiting for internet connection for saving to <notebook> notes", with the same no-"notes notes" rule as the online text.
+  2. `save.ts`: when `navigator.onLine` is false in the SW at toast time, use the offline text, with the preview added for copy-fallback saves; the pending-alert second line still applies. The write and queue are unchanged.
+  3. `copy.ts`: add the not-connected save text, "Added to queue, Please connect with google drive for saving to <notebook> notes", with the same no-"notes notes" rule. `save.ts`: when `google.status` is `disconnected` or `reconnect` at toast time, use it (with the preview for copy-fallback saves); it wins over the offline text when both apply.
+  4. Unit tests for the offline and not-connected wording with and without the preview (including a notebook name ending in "notes"), and for not connected + offline giving the not-connected text.
+- Done when: required commands pass, and the unit tests cover the offline and not-connected wording with and without the preview, and the precedence.
+- Commit point: one commit.
+
+### T-7.12 — Not-connected badge and banner
+- PRD: M-29, M-53
+- Architecture refs: §11 "Not connected: banner and badge", §6.3 "Popup open / list", §7.3, §14
+- Role: full-stack
+- Depends on: T-7.9, T-7.10, T-7.11 (shares `copy.ts`)
+- Parallel-safe with: T-7.7, T-7.8
+- Files owned: `src/sw/alerts.ts` (adds `refreshNotConnectedBadge()`), its call sites (the queue-change points in `src/sw/save.ts` and `src/sw/sync/ops.ts`, the status-change points in `src/sw/google/*` and `src/sw/messages.ts`), `src/sw/messages.ts` and `src/shared/messages.ts` (`refreshBadge`), `src/popup/main.ts` (badge clear, then `refreshBadge`), `src/popup/views/list.ts` (banner), `src/shared/copy.ts` (banner text), `test/unit/popup/list.test.ts`, `test/integration/alerts.test.ts`, `test/e2e/sync-status.spec.ts`
+- Steps:
+  1. `refreshNotConnectedBadge()` in `alerts.ts`: when `google.status` is `disconnected` or `reconnect` and at least 1 op is `pending`, set the global badge "!" and record that in `chrome.storage.session`; otherwise clear the badge only if it set it. Call it on every queue change, every `google.status` change and on the `refreshBadge` message (Architecture §11).
+  2. `popup/main.ts`: after clearing the alert badge on open, send `refreshBadge`; the popup never decides the badge itself.
+  3. `list.ts` and `copy.ts`: non-dismissible warning banner "Please connect your Google account. N notes are waiting to be saved to Google Docs." with **Connect**, shown in the same condition and removed when it no longer holds.
+  4. Tests: badge set/kept/cleared on queue and status changes, an alert "!" not cleared by it, kept after the popup opens; banner shown and hidden; e2e with the fake: Disconnect, save, "!" and banner, Connect, both gone.
+- Done when: required commands pass, including e2e.
+- Commit point: one commit.
+
 ---
 
 ## Milestone 8 — Export and first run
@@ -665,14 +695,14 @@ Goal: the speed, accessibility, durability and privacy targets are proven by tes
 | M-19 | T-4.2, T-4.4, T-7.3, T-7.8 |
 | M-20 | T-4.2, T-4.5, T-7.5, T-7.8 |
 | M-21 | T-4.2, T-4.5 |
-| M-22 | T-3.5, T-3.6, T-6.2 |
+| M-22 | T-3.5, T-3.6, T-6.2, T-7.11 |
 | M-23 | T-3.6 |
 | M-24 | T-4.1 |
 | M-25 | T-4.1 |
 | M-26 | T-4.2, T-4.4 |
 | M-27 | T-4.1 |
 | M-28 | T-4.1 |
-| M-29 | T-4.1, T-7.9 |
+| M-29 | T-4.1, T-7.9, T-7.12 |
 | M-30 | T-7.9 |
 | M-31 | T-3.1, T-4.1 |
 | M-32 | T-4.1 |
@@ -696,7 +726,7 @@ Goal: the speed, accessibility, durability and privacy targets are proven by tes
 | M-50 | T-2.1, T-9.4 |
 | M-51 | T-4.5, T-9.3, T-9.4 |
 | M-52 | T-1.2, T-7.10 |
-| M-53 | T-3.6 (toast line), T-7.10 |
+| M-53 | T-3.6 (toast line), T-7.10, T-7.12 |
 
 **Gaps:** none in code. These depend on the user, not on an agent:
 - M-50 and the final "Done means" line (live on the Web Store after brand verification) need the user's accounts and Google's review time (T-2.1, T-9.4).

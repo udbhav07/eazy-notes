@@ -218,9 +218,29 @@ export function addedTo(notebookName: string): string {
   return `Added to ${notebookNotes(notebookName)}`;
 }
 
+/** "Added to queue, waiting for internet connection for saving to React notes" (M-22, offline). */
+export function addedOffline(notebookName: string): string {
+  return `Added to queue, waiting for internet connection for saving to ${notebookNotes(notebookName)}`;
+}
+
+/** "Added to queue, Please connect with google drive for saving to React notes" (M-22, not connected). */
+export function addedNotConnected(notebookName: string): string {
+  return `Added to queue, Please connect with google drive for saving to ${notebookNotes(notebookName)}`;
+}
+
+/** The not-connected text plus the saved-text preview for copy-fallback saves (M-22). */
+export function addedNotConnectedWithPreview(notebookName: string, saved: string): string {
+  return `${addedNotConnected(notebookName)}: "${preview(saved)}"`;
+}
+
 /** 'Added to React notes: "useEffect runs after…"' for copy-fallback saves (M-22). */
 export function addedToWithPreview(notebookName: string, saved: string): string {
   return `${addedTo(notebookName)}: "${preview(saved)}"`;
+}
+
+/** The offline text plus the saved-text preview for copy-fallback saves (M-22). */
+export function addedOfflineWithPreview(notebookName: string, saved: string): string {
+  return `${addedOffline(notebookName)}: "${preview(saved)}"`;
 }
 
 /** "Moved to React notes" (journey 5). */

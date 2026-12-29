@@ -471,7 +471,7 @@ sequenceDiagram
     SW->>SW: validate: trimmed plain empty → "Nothing selected"
     SW->>DB: tx[notes, queue]: put note(sync=pending) + add QueueOp(append)
     DB-->>SW: committed
-    SW->>UI: executeScript(ui.toast, "Added to React notes" [+ pendingAlerts line])
+    SW->>UI: executeScript(ui.toast, "Added to React notes" or, offline, "Added to queue, waiting for internet connection for saving to React notes" [+ pendingAlerts line])
     UI-->>U: black toast, role=status, ~2 s
     SW-)PO: BroadcastChannel('db') {changed:[noteId]}
     PO->>DB: read note → render row with ⏳
@@ -488,7 +488,7 @@ Step by step, with the layer each step belongs to:
 6. **Validation** — the SW sanitises `plain` (`shared/sanitize.ts`) and re-checks emptiness. Title and URL come from the `tab` object, not the page.
 7. **Business logic** — resolve the active notebook (`activeNotebookId`, falling back to Inbox), build the `Note` row, update `notebook.lastUsedAt`.
 8. **DB write** — **one** IndexedDB transaction over `notes`, `notebooks`, `queue`. Either everything commits or nothing does. Because the SW is the only writer and IndexedDB transactions on overlapping stores serialise, two tabs saving at the same moment both commit (NFR-5).
-9. **Response** — the toast is injected with fixed text from `copy.ts`; this also works on Chrome's PDF viewer (R-18). If injection fails, a ✓ badge for 2 s instead (M-23). `pendingAlerts` adds a second line, then is cleared (M-53).
+9. **Response** — the toast is injected with fixed text from `copy.ts`. If `navigator.onLine` is false in the SW at this point, the text is the offline variant ("Added to queue, waiting for internet connection for saving to X notes", same no-"notes notes" rule as the online one; with the preview in fallback saves) instead of "Added to X notes". If `google.status` is `disconnected` or `reconnect` (never connected, Disconnect, or access lost) the text is the not-connected variant ("Added to queue, Please connect with google drive for saving to X notes", same rules, with the preview in fallback saves), and it wins over the offline variant when both apply. Choosing the text is only wording, the write and queue are unchanged (M-22); this also works on Chrome's PDF viewer (R-18). If injection fails, a ✓ badge for 2 s instead (M-23). `pendingAlerts` adds a second line, then is cleared (M-53).
 10. **UI update** — any open popup/welcome page gets `{changed:[noteId]}` on `BroadcastChannel('db')` and re-reads that row. There are **no optimistic updates**: the popup never shows data that isn't committed, because the only writer is the SW and its writes take a few milliseconds.
 11. **Sync** — `kick()` starts the runner if it isn't running. The save never waits for the network.
 
@@ -527,10 +527,10 @@ sequenceDiagram
 |---|---|
 | **Install / startup** | `onInstalled` runs on every reason: `contextMenus.removeAll()` then create the menu (avoids a duplicate-id error on update/reload), open/migrate the DB; on `install` also create Inbox, make it active and open the welcome tab. `onStartup`: account check, sweep, kick sync. |
 | **Right-click (M-02)** | `contextMenus.onClicked` gives `info.frameId`; capture runs in that frame when injection is allowed. Otherwise `info.selectionText` is saved as plain text; it loses line breaks (P-3). |
-| **Popup open / list (reads)** | Popup reads IndexedDB directly (no SW round trip): all non-deleted note rows via `byCreated`, plus `notebooks` and `chrome.storage.local`. Text fields loaded once; search filters in memory, debounced 100 ms (M-27). Renders the first 100 rows; more on scroll. Thumbnails are `URL.createObjectURL` from `thumbs`, loaded as rows render, revoked on unmount. Sends `sweep` to the SW (removes notes deleted > 5 s ago with their images and thumbs; also run on SW start) and clears the "!" badge. A plain toolbar-icon click (no fresh `popupIntent`) opens the full list. |
+| **Popup open / list (reads)** | Popup reads IndexedDB directly (no SW round trip): all non-deleted note rows via `byCreated`, plus `notebooks` and `chrome.storage.local`. Text fields loaded once; search filters in memory, debounced 100 ms (M-27). Renders the first 100 rows; more on scroll. Thumbnails are `URL.createObjectURL` from `thumbs`, loaded as rows render, revoked on unmount. Sends `sweep` to the SW (removes notes deleted > 5 s ago with their images and thumbs; also run on SW start) and clears the alert "!" badge, then sends `refreshBadge` so the SW re-applies the persistent not-connected "!" if it still applies (§11, §14). A plain toolbar-icon click (no fresh `popupIntent`) opens the full list. |
 | **Live updates** | `BroadcastChannel('db')` messages `{changed: noteIds \| 'all'}` → popup re-reads those rows. Header counts recomputed from the in-memory rows. |
 | **Screenshot (M-11–M-13)** | SW injects `ui.overlay` → user drags → overlay returns `{rect, innerWidth}` and removes itself, waits 2 animation frames → SW `captureVisibleTab(windowId, {format:'png'})` → `bitmap = createImageBitmap(await (await fetch(dataUrl)).blob())` → crop with `OffscreenCanvas` (scale = bitmap.width / innerWidth) → one transaction writes note + image + thumb + op. Rate-limit error from Chrome → toast "Too fast, try again". |
-| **Copy fallback (M-06–M-09)** | Offscreen document reads/writes the clipboard; see §8.3 for the permission hand-off and §11 isn't involved. Saves plain text only; toast is `Added to X notes: "<first words>…"`. Detail below. |
+| **Copy fallback (M-06–M-09)** | Offscreen document reads/writes the clipboard; see §8.3 for the permission hand-off and §11 isn't involved. Saves plain text only; toast is `Added to X notes: "<first words>…"` (offline: the §6.1 step 9 wording plus the same preview). Detail below. |
 | **Quick switcher (M-18)** | SW checks `runtime.getContexts({contextTypes:['POPUP']})`: a popup already open → post `{show:'switcher'}`; else set `popupIntent {view:'switcher'}` and call `action.openPopup()`. If `openPopup()` rejects: clear the intent; on a scriptable page inject the in-page switcher, drawn top right inside the page; where that's impossible, "!" badge + toast "Click the eazy-notes icon to switch notebooks" (R-2). While `sw/commands.ts` waits on the in-page switcher it calls a cheap extension API (`chrome.runtime.getPlatformInfo`) every ~20 s to reset Chrome's idle timer, and the in-page switcher closes itself silently after ~4 min with no pick (both intervals are named constants in `shared/constants.ts`); pages never message the SW. Known limit: a forced SW stop (crash, extension update) while it's open loses the pick. Picking sends `setActive`; the SW toasts "Now saving to X" in the tab that had focus, or sets the badge if it can't toast there. A hotkey-opened switcher closes the popup after pick/create; from the header dropdown it returns to the list. Esc closes the picker (switcher → close the popup; dropdown / Move to… → back to the list). |
 | **Background sync (M-37–M-47)** | Not user-triggered. Runner loop in §6.4. |
 | **Export (M-34)** | Popup → SW `export` → SW → offscreen `buildExport` (reads IDB, builds Markdown + zip, returns a blob URL) → SW `downloads.download` → on `downloads.onChanged` complete **or** interrupted, SW tells offscreen `{revoke: url}` and, for a completed all-notebooks export, sets `lastExportAt`. A note's stored `markdown` is used as-is when present, otherwise its plain text is Markdown-escaped; only `http`/`https` links are kept. Zip (store only) holds `notes.md` and `images/<noteId>.png`, linked from `notes.md` by relative path. Filename `eazy-notes/eazy-notes-<safe name or all>-YYYY-MM-DD.zip`; safe name removes `/\:*?"<>\|`, leading dots and trailing spaces. A running export keeps the offscreen document open until the SW reports the download finished. |
@@ -542,7 +542,7 @@ sequenceDiagram
 - All clipboard I/O uses `execCommand('paste'/'copy')` on a hidden textarea, because an offscreen document never has focus, so `navigator.clipboard` fails there. Writes go through a `copy` event handler (`setData('text/plain', s)` + `preventDefault()`) fired by `execCommand('copy')`, so any string, including `""`, can be written and the sentinel never stays on the clipboard.
 - **Mode A** (reachable pages: Docs, canvas apps): `prev = clipboardRead()` (`""` if the clipboard held an image or nothing; held in a SW local variable for this one save, never stored or logged; the offscreen document only reads and writes and keeps nothing) → `clipboardWrite(sentinel)` (a random string) → `capture.copy()` in the focused frame, so the page's own copy handler fills the clipboard → `text = clipboardRead()` → `clipboardWrite(prev)` **always**, also when `text == sentinel`. `text == sentinel` means the page didn't copy → toast "Press <copy key> first, or right-click → Save to eazy-notes".
 - **Mode B** (PDF viewer, cross-site frame): `text = clipboardRead()`. Empty, or `hash(text) == lastFallbackHash` → the same "Press <copy key> first…" toast.
-- Both modes: trimmed text empty → "Nothing selected"; else save as plain text, set `lastFallbackHash = hash(text)`, toast `Added to X notes: "<first words>…"`. `<copy key>` is the platform's copy key (Ctrl+C, or ⌘C on Mac).
+- Both modes: trimmed text empty → "Nothing selected"; else save as plain text, set `lastFallbackHash = hash(text)`, toast `Added to X notes: "<first words>…"` (offline wording per §6.1 step 9). `<copy key>` is the platform's copy key (Ctrl+C, or ⌘C on Mac).
 
 ### 6.4 Sync runner (the background flow)
 
@@ -665,6 +665,7 @@ type Message =
   | { type: 'retryNote'; noteId: string }
   | { type: 'retryNow' }
   | { type: 'sweep' }
+  | { type: 'refreshBadge' }
   | { type: 'connectGoogle' }
   | { type: 'disconnectGoogle' }
   | { type: 'export'; notebookId: string | 'all' }
@@ -686,7 +687,7 @@ type AppErrorShape = { code: ErrorCode; message: string; retryable: boolean };
 | Area | Messages | Notes |
 |---|---|---|
 | Notebooks | `setActive`, `createNotebook`, `renameNotebook`, `deleteNotebook` | Name rules + uniqueness enforced in the SW and by the `byNameKey` unique index. Inbox guarded. |
-| Notes | `moveNote`, `deleteNote`, `undoDelete`, `sweep` | `undoDelete` valid ≤ 5 s after delete. |
+| Notes | `moveNote`, `deleteNote`, `undoDelete`, `sweep`, `refreshBadge` | `undoDelete` valid ≤ 5 s after delete. |
 | Sync | `retryNote`, `retryNow`, `dismissNotice` | `dismissNotice {noticeId}` removes that entry from `notices` (the SW is the only writer); an unknown id is a no-op. `retryNote` re-adds the op with a new `seq` (end of the Doc, M-42). `retryNow` clears pause/backoff and kicks. |
 | Google | `connectGoogle`, `disconnectGoogle` | Interactive auth must start from a user click → sent from popup/welcome only. |
 | Export / support | `export`, `getDebugInfo` | `getDebugInfo` returns a structured `DebugInfo` object (`version` plus the §14 Debug info fields), never note content, titles, URLs or tokens. The popup turns it into text (pretty-printed JSON) for "Copy debug info", so new fields need no popup change. |
@@ -924,6 +925,7 @@ Docs replies carry no `errors[0].reason`, so the classifier keys them on `apiSta
 | What the user sees offline | Each new note shows ⏳ "Waiting to sync"; header "Offline · N waiting". No alerts (they're only for ⚠ and Drive full). |
 | What the user sees during sync | Header "Syncing N…"; rows flip ⏳ → ✓ live via BroadcastChannel. |
 | Not connected | Notes are `pending` with "will sync when you connect"; backup reminder shown (M-35). The header always shows the state with **Connect**, also when N = 0 (then "Not connected"). |
+| Not connected: banner and badge | While `google.status` is `disconnected` or `reconnect` and at least 1 note is `pending` (waiting), `list.ts` shows a non-dismissible warning banner "Please connect your Google account. N notes are waiting to be saved to Google Docs." with **Connect** (not a `notices` entry: it is derived from status and queue count, so it vanishes when either changes). The toolbar icon shows the same persistent "!" (M-29, M-53). One SW function, `refreshNotConnectedBadge()` in `sw/alerts.ts`, owns it: it sets the global badge text "!" when that condition holds and, when it doesn't, clears the text only if it set it earlier (it records that in `chrome.storage.session`), so a sync-alert "!" is never cleared by it. It is called on every queue change (op added, op ends, note deleted), on every `google.status` change, and on the popup's `refreshBadge` message after the popup clears the alert "!" on open. The popup never decides the badge itself. |
 | Access lost (reconnect) | The header line always starts "Reconnect Google". The only stored reason is the wrong-account email (`google.wrongAccountEmail`, set by the §8.2 account check): when set, the wrong-account text follows; other auth failures show no reason, and no other reason is stored. |
 
 ---
@@ -995,7 +997,7 @@ There is no telemetry (NFR-4), so "monitoring" means making problems visible to 
 | Sync errors | `chrome.storage.local.errorLog` | Last 20 | `{at, opKind, errorClass, code}` only. No note text, titles, URLs, tokens or Doc IDs. |
 | Debug info | Generated on "Copy debug info" (M-52) | On demand | Extension version, Chrome version, OS, `google.status`, queue counts by status, `pausedReason`, `errorLog`, DB schema version. Never note content. |
 | Developer console | `console.*` | Session | Dev builds log decisions and timings; store builds log only `console.error` for unexpected exceptions. Never note content. |
-| User-visible health | Popup header, ⚠ rows, banners, badge | Live | M-29, M-42, M-44, M-46, M-47. |
+| User-visible health | Popup header, ⚠ rows, banners, badge (alert "!" and the persistent not-connected "!", §11) | Live | M-29, M-42, M-44, M-46, M-47, M-53. |
 | Alerts | `chrome.notifications.create(id, {type:'basic', iconUrl:'icons/icon-128.png', title:'eazy-notes', message})`, ids `sync-failed`, `drive-full` | Until replaced/cleared | M-53. Counts and fixed text only. One notification per kind: a new one with the same id replaces the old. `sync-failed`: "N notes didn't sync. Open eazy-notes to retry.", N = count of currently failed notes. `drive-full`: "Google Drive is full. Notes are waiting to sync.", once per pause, cleared when the pause ends. The title "eazy-notes" names the app; message texts never start with an "eazy-notes:" prefix, and the toast second line shows the same message without one. A failed `notifications.create` is caught: the badge and `pendingAlerts` are still set and sync is not aborted. Clicking a notification calls `action.openPopup()`; if that is refused, the list opens in a tab (`popup.html`). |
 
 **How problems are detected:** users see ⚠ / pause states and system notifications; they file a GitHub issue with pasted debug info (M-51, M-52); Web Store reviews and crash reports in the developer dashboard. Before each release, the manual checklist and update test (§15.4) catch regressions on real Google.
@@ -1198,6 +1200,6 @@ Prototype items are R-1…R-25 below; T-2.2 and T-2.3 run them. Every fallback i
 | M-50 | Store listing (outside the codebase), §9.4 permission reasons, manifest snapshot test | |
 | M-51 | `SUPPORT_URL` in Settings and listing | |
 | M-52 | `getDebugInfo`, `errorLog` | |
-| M-53 | `sw/alerts.ts`: `chrome.notifications`, badge, `pendingAlerts` | |
+| M-53 | `sw/alerts.ts`: `chrome.notifications`, badge, `pendingAlerts`, `refreshNotConnectedBadge()` | |
 
 **Gaps:** none in the design. Coverage of M-06, M-08, M-18, M-19, M-38 and M-40 depends on prototype results (R-1–R-7), each with an accepted fallback except M-40 (R-5), which has no fallback within the PRD's no-server rule; R-5 passed in T-2.3. M-49 and M-50 are release work rather than code; the architecture provides the hosting (`site/`) and the inputs (permission table, privacy guarantees) they need.
