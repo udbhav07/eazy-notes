@@ -8,7 +8,8 @@
     "check": "tsc --noEmit && eslint . && prettier --check --no-error-on-unmatched-pattern \"{src,scripts,test}/**/*.{ts,js,json,html,css}\" \"*.{ts,js}\" package.json tsconfig.json .prettierrc \".github/**/*.yml\"",
     "test": "vitest run",
     "e2e": "node scripts/build.ts && playwright test",
-    "build": "node scripts/build.ts"
+    "build": "node scripts/build.ts",
+    "release": "npm run check && npm run test && BUILD_TARGET=store node scripts/build.ts && node scripts/zip.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

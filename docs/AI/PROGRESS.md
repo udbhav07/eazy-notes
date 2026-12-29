@@ -71,8 +71,8 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 - [x] T-9.1 — Speed and accessibility checks (commit: a2da490)
 - [x] T-9.2 — Upgrade and privacy guards (commit: 12cdb48)
 - [x] T-9.3 — Privacy policy site (commit: 30c253e)
-- [x] T-9.5 — Fast popup open with many notes (commit: see next entry)
-- [ ] T-9.4 — Store package and listing (human-in-the-loop)
+- [x] T-9.5 — Fast popup open with many notes (commit: 543d9b9)
+- [ ] T-9.4 — Store package and listing (human-in-the-loop) (code commit: see next entry; waiting on the user's store steps)
 
 Legend: `[ ]` to do · `[~]` in progress (see Active work) · `[!]` blocked, see Blockers · `[x]` reviewed and committed to `main` by the lead, with every required command passing (commit: <short hash>)
 
