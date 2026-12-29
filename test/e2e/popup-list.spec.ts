@@ -196,15 +196,18 @@ test('keeps rows, scroll position and thumbnails when one note changes', async (
   await expect(page.locator('.note')).toHaveCount(2 * PAGE_SIZE);
   expect(await page.locator('#view').evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   // A row on screen stays where it is, even though the warning bar above the list appears.
+  // The edited row is the measured one: a taller row above it (its label can wrap with
+  // other fonts) would move it for a reason this test isn't about.
   const onScreen = page.locator('.note').last();
+  await expect(onScreen).toHaveAttribute('data-note-id', 'n50');
   const before = (await onScreen.boundingBox())?.y;
-  // Same row (id n100 is the 150th newest, so it is shown), now waiting to sync.
+  // Same row (id n50 is the 200th newest, the last one shown), now waiting to sync.
   const worker = context.serviceWorkers()[0];
   await worker?.evaluate(putRows, {
-    notes: [note('n100', 100, { plain: 'Edited row', sync: 'pending' })],
+    notes: [note('n50', 50, { plain: 'Edited row', sync: 'pending' })],
     notebooks: [],
   });
-  await expect(page.locator('.note[data-note-id="n100"] .snippet')).toHaveText('Edited row');
+  await expect(page.locator('.note[data-note-id="n50"] .snippet')).toHaveText('Edited row');
   await expect(page.locator('.note')).toHaveCount(2 * PAGE_SIZE);
   await expect(page.locator('.status-line')).toHaveText('Not connected · 1 note waiting');
   await expect(page.locator('.warn-bar')).toBeVisible();

@@ -1,4 +1,4 @@
-name: CI
+name: Checks
 
 on:
   push:
@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   ci:
+    name: Lint, tests and build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -16,9 +17,15 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
-      - run: npm run check
-      - run: npm run test
-      - run: npx playwright install --with-deps chromium
-      - run: npm run e2e
-      - run: npm run build
+      - name: Install packages
+        run: npm ci
+      - name: Type-check, lint and formatting
+        run: npm run check
+      - name: Unit and integration tests
+        run: npm run test
+      - name: Install the test browser
+        run: npx playwright install --with-deps chromium
+      - name: Browser tests
+        run: npm run e2e
+      - name: Build and size budgets
+        run: npm run build
