@@ -16,6 +16,9 @@ vi.mock('../../../src/sw/sync/runner.ts', () => ({ kick: services.kick }));
 const { ensureInbox, onInstalled, onStartup, SAVE_MENU_ID } =
   await import('../../../src/sw/install.ts');
 
+const UPDATE = { reason: 'update' } as chrome.runtime.InstalledDetails;
+const INSTALL = { reason: 'install' } as chrome.runtime.InstalledDetails;
+
 type MenuProps = chrome.contextMenus.CreateProperties;
 
 let menus: Map<string, MenuProps>;
@@ -28,7 +31,9 @@ function fakeChrome(): unknown {
       get lastError() {
         return lastError;
       },
+      getURL: (path: string) => `chrome-extension://id/${path}`,
     },
+    tabs: { create: vi.fn(() => Promise.resolve()) },
     contextMenus: {
       removeAll: vi.fn(() => {
         menus.clear();
@@ -74,16 +79,25 @@ afterEach(() => {
 });
 
 describe('onInstalled', () => {
+  it('opens the welcome tab on install only', async () => {
+    await onInstalled(UPDATE);
+    expect(chrome.tabs.create).not.toHaveBeenCalled();
+    await onInstalled(INSTALL);
+    expect(chrome.tabs.create).toHaveBeenCalledExactlyOnceWith({
+      url: 'chrome-extension://id/welcome.html',
+    });
+  });
+
   it('creates the save menu for selections only', async () => {
-    await onInstalled();
+    await onInstalled(UPDATE);
     expect([...menus.values()]).toEqual([
       { id: SAVE_MENU_ID, title: 'Save to eazy-notes', contexts: ['selection'] },
     ]);
   });
 
   it('raises no duplicate-menu error when run again (reload or update)', async () => {
-    await onInstalled();
-    await expect(onInstalled()).resolves.toBeUndefined();
+    await onInstalled(UPDATE);
+    await expect(onInstalled(UPDATE)).resolves.toBeUndefined();
     expect(menus.size).toBe(1);
     expect(chrome.contextMenus.removeAll).toHaveBeenCalledTimes(2);
   });
@@ -91,19 +105,19 @@ describe('onInstalled', () => {
   it('reports a menu creation error instead of hiding it', async () => {
     menus.set(SAVE_MENU_ID, { id: SAVE_MENU_ID, title: 'old' });
     vi.mocked(chrome.contextMenus.removeAll).mockResolvedValueOnce(undefined);
-    await expect(onInstalled()).rejects.toThrow('duplicate id');
+    await expect(onInstalled(UPDATE)).rejects.toThrow('duplicate id');
   });
 
   it('still creates Inbox when the menu fails', async () => {
     vi.mocked(chrome.contextMenus.removeAll).mockRejectedValueOnce(new Error('menus broken'));
-    await expect(onInstalled()).rejects.toThrow('menus broken');
+    await expect(onInstalled(UPDATE)).rejects.toThrow('menus broken');
     expect(await getNotebook(INBOX_ID)).toBeDefined();
     expect(storage.get('activeNotebookId')).toBe(INBOX_ID);
   });
 
   it('creates Inbox once and makes it active', async () => {
-    await onInstalled();
-    await onInstalled();
+    await onInstalled(UPDATE);
+    await onInstalled(UPDATE);
     expect(await listNotebooks()).toEqual([
       expect.objectContaining({ id: INBOX_ID, name: 'Inbox', nameKey: 'inbox' }),
     ]);

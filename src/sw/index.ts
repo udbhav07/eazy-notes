@@ -39,8 +39,8 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 chrome.runtime.onStartup.addListener(() => {
   run(onStartup(), 'onStartup');
 });
-chrome.runtime.onInstalled.addListener(() => {
-  run(onInstalled(), 'onInstalled');
+chrome.runtime.onInstalled.addListener((details) => {
+  run(onInstalled(details), 'onInstalled');
 });
 chrome.identity.onSignInChanged.addListener(() => {
   run(checkAccount(), 'identity.onSignInChanged');

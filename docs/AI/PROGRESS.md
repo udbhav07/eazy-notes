@@ -11,7 +11,6 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 | Task ID | Owner (agent name) | Started | Notes |
 |---|---|---|---|
 | T-8.1 | fs-8-1 | 2026-12-29 | Export and backup reminder |
-| T-8.2 | fd-8-2 | 2026-12-29 | Welcome page |
 
 ## Task board
 
@@ -64,12 +63,12 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 
 ### M8 — Export and first run
 - [ ] T-8.1 — Export and backup reminder
-- [ ] T-8.2 — Welcome page
+- [x] T-8.2 — Welcome page (commit: see next entry)
 
 ### M9 — Hardening and release
 - [ ] T-9.1 — Speed and accessibility checks
 - [ ] T-9.2 — Upgrade and privacy guards
-- [x] T-9.3 — Privacy policy site (commit: see next entry)
+- [x] T-9.3 — Privacy policy site (commit: 30c253e)
 - [ ] T-9.4 — Store package and listing (human-in-the-loop)
 
 Legend: `[ ]` to do · `[~]` in progress (see Active work) · `[!]` blocked, see Blockers · `[x]` reviewed and committed to `main` by the lead, with every required command passing (commit: <short hash>)
@@ -170,5 +169,5 @@ Anything built differently from PRD.md or ARCHITECTURE.md, and why. Each one nee
 ## Next up
 1. After M8: T-9.1 and T-9.2 in parallel (T-9.2 shares `src/sw/install.ts` with T-8.2, so it starts after T-8.2 is committed). Then T-9.4 (human-in-the-loop). The M7 real-Google-account checks are still open for the user.
 2. Manual check for the M5 review: screenshot crop at 125/150/200% display scaling (§13, §15.4); e2e covers page zoom only.
-3. Known small gaps, not blocking: on a Chrome network-error page under an http URL the switcher hotkey does nothing (no "!"); if the last visible row leaves the list while focused, focus drops to <body>; in-page switcher name errors show as a toast, not inline; screenshot's silent cancel on navigation relies on Chrome's error wording (a change shows "!" instead; safe direction); a forced SW stop while the in-page switcher is open loses the pick (accepted).
-4. E2E is load-sensitive when several agents run full suites at once: teammates run only their own specs, and the lead runs the full suite.
+3. Known small gaps, not blocking: the welcome page and Settings each have their own shortcut-reading code, including the "lost its key" rule, which could become one shared popup component later; on a Chrome network-error page under an http URL the switcher hotkey does nothing (no "!"); if the last visible row leaves the list while focused, focus drops to <body>; in-page switcher name errors show as a toast, not inline; screenshot's silent cancel on navigation relies on Chrome's error wording (a change shows "!" instead; safe direction); a forced SW stop while the in-page switcher is open loses the pick (accepted).
+4. E2E is load-sensitive (grant.spec.ts "Not now…" fails about 1 in 3 full runs, but passes 20/20 alone) when several agents run full suites at once: teammates run only their own specs, and the lead runs the full suite.
