@@ -254,7 +254,8 @@ test('banners are dismissed one by one and focus moves on', async ({ context, ex
   await expect(dismiss).toBeFocused();
   await dismiss.click();
   await expect(dismiss).toHaveCount(0);
-  await expect(page.getByRole('searchbox', { name: 'Search notes' })).toBeFocused();
+  // The backup reminder is the banner left, so focus lands on its button.
+  await expect(page.getByRole('button', { name: 'Export now' })).toBeFocused();
 });
 
 /** Fires the browser's `online` event in the popup and returns the message types it sent meanwhile. */

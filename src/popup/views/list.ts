@@ -1,6 +1,7 @@
 import { header } from '../components/header.ts';
 import { notebookPicker } from '../components/notebookPicker.ts';
 import { noteRow, type RowActions } from '../components/noteRow.ts';
+import { backupReminder } from '../components/exportSection.ts';
 import { statusSlot } from '../components/statusSlot.ts';
 import {
   INBOX_ID,
@@ -144,6 +145,7 @@ export function renderList(
   let undoNoteId: string | undefined;
   let focusRowAfterUndo: string | undefined;
   let google: GoogleState | undefined;
+  let lastExportAt: number | undefined;
   let docId: string | undefined;
   let backoffOffline = false;
   let noticeList: Notice[] = [];
@@ -383,6 +385,37 @@ export function renderList(
     if (!connectNotice.isConnected) banners.prepend(connectNotice);
   };
 
+  // Backup reminder (M-35): shown while Google isn't connected. Built once and toggled, like the
+  // connect banner, so focus on Export now survives refreshes.
+  const backupMessage = document.createElement('span');
+  const backupButton = document.createElement('button');
+  backupButton.type = 'button';
+  backupButton.textContent = text.exportNow;
+  backupButton.addEventListener('click', () => {
+    backupButton.disabled = true;
+    void send({ type: 'export', notebookId: 'all' }).finally(() => {
+      backupButton.disabled = false;
+    });
+  });
+  const backupNotice = document.createElement('div');
+  backupNotice.className = 'banner';
+  backupNotice.setAttribute('role', 'status');
+  backupNotice.append(backupMessage, backupButton);
+
+  const renderBackupBanner = (): void => {
+    if (google?.status === 'connected') {
+      if (!backupNotice.isConnected) return;
+      const hadFocus = backupNotice.contains(document.activeElement);
+      backupNotice.remove();
+      if (hadFocus && !disposed) search.focus({ preventScroll: true });
+      return;
+    }
+    const { message, due } = backupReminder(lastExportAt, Date.now());
+    if (backupMessage.textContent !== message) backupMessage.textContent = message;
+    backupNotice.classList.toggle('due', due);
+    if (!backupNotice.isConnected) banners.append(backupNotice);
+  };
+
   const buildRow = (note: Note, now: number): HTMLLIElement => {
     const li = noteRow(note, now, rowActions);
     const image = li.querySelector('img');
@@ -473,8 +506,9 @@ export function renderList(
       filter = (await local.listFilter.get()) ?? 'active';
     }
     active = await readActive();
-    [google, noticeList] = await Promise.all([
+    [google, lastExportAt, noticeList] = await Promise.all([
       local.google.get(),
+      local.lastExportAt.get(),
       local.notices.get().then((stored) => stored ?? []),
     ]);
     docId = (await getNotebook(active.id))?.docId;
@@ -496,6 +530,7 @@ export function renderList(
     });
     renderBanners();
     renderConnectBanner(sync.waiting);
+    renderBackupBanner();
     reconcile(false);
   };
 
@@ -541,7 +576,11 @@ export function renderList(
   });
 
   const onStorage: Parameters<typeof chrome.storage.onChanged.addListener>[0] = (changes, area) => {
-    if (area === 'local' && ('google' in changes || 'notices' in changes)) refresh();
+    if (
+      area === 'local' &&
+      ('google' in changes || 'notices' in changes || 'lastExportAt' in changes)
+    )
+      refresh();
   };
   // Back online: the header drops its Retry now button, so sync is kicked here instead.
   // Not while paused: Retry now would end a Drive-full pause and raise a second alert.

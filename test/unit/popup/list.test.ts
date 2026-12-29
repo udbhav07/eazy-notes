@@ -537,12 +537,20 @@ describe('not-connected banner', () => {
 
   it('has no Dismiss button', async () => {
     const { root } = await show([note({ sync: 'pending' })]);
-    expect(root.querySelectorAll('.banner button')).toHaveLength(1);
+    expect(root.querySelectorAll('.banner:first-child button')).toHaveLength(1);
   });
 
   it('stays hidden when nothing is waiting', async () => {
     const { root } = await show([note({ sync: 'synced' })]);
-    expect(root.querySelector('.banner')).toBeNull();
+    expect(root.querySelector('.banner span')?.textContent).toBe('Last backup: Never');
+    expect(root.querySelectorAll('.banner')).toHaveLength(1);
+  });
+
+  it('shows the backup reminder, due when never exported, with Export now', async () => {
+    const { root } = await show([note({ sync: 'synced' })]);
+    const banner = root.querySelector('.banner');
+    expect(banner?.classList.contains('due')).toBe(true);
+    expect(banner?.querySelector('button')?.textContent).toBe('Export now');
   });
 
   it('stays hidden while connected', async () => {

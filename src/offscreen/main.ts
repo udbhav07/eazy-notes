@@ -2,13 +2,32 @@ import { OFFSCREEN_IDLE_MS } from '../shared/constants.ts';
 import type { OffscreenReply, OffscreenRequest } from '../shared/messages.ts';
 import { AppError } from '../shared/errors.ts';
 import { readClipboard, writeClipboard } from './clipboard.ts';
+import { buildExportUrl } from './export.ts';
 
-export const isOffscreenRequest = (message: unknown): message is OffscreenRequest => {
+type ExportRequest = Extract<OffscreenRequest, { type: 'buildExport' }>;
+type SyncRequest = Exclude<OffscreenRequest, ExportRequest>;
+
+export const isOffscreenRequest = (message: unknown): message is SyncRequest => {
   if (typeof message !== 'object' || message === null) return false;
-  const { target, type, text } = message as Record<string, unknown>;
+  const { target, type, text, url } = message as Record<string, unknown>;
   if (target !== 'offscreen') return false;
-  return type === 'clipboardRead' || (type === 'clipboardWrite' && typeof text === 'string');
+  return (
+    type === 'clipboardRead' ||
+    (type === 'clipboardWrite' && typeof text === 'string') ||
+    (type === 'revoke' && typeof url === 'string')
+  );
 };
+
+export const isExportRequest = (message: unknown): message is ExportRequest => {
+  if (typeof message !== 'object' || message === null) return false;
+  const { target, type, notebookId } = message as Record<string, unknown>;
+  return target === 'offscreen' && type === 'buildExport' && typeof notebookId === 'string';
+};
+
+/** Zips being built plus blob URLs not yet revoked: the document must stay open while any exist. */
+let buildingCount = 0;
+const liveUrls = new Set<string>();
+export const exportInFlight = (): boolean => buildingCount > 0 || liveUrls.size > 0;
 
 /** True for messages addressed to the offscreen document, so other listeners can ignore the rest. */
 export const isForOffscreen = (message: unknown): boolean =>
@@ -32,6 +51,11 @@ export function handleOffscreenRequest(
     return { ok: false, code: 'internal' };
   }
   try {
+    if (message.type === 'revoke') {
+      URL.revokeObjectURL(message.url);
+      liveUrls.delete(message.url);
+      return { ok: true, text: '' };
+    }
     if (message.type === 'clipboardRead') return { ok: true, text: readClipboard(doc) };
     writeClipboard(doc, message.text);
     return { ok: true, text: '' };
@@ -39,6 +63,24 @@ export function handleOffscreenRequest(
     if (error instanceof AppError) return { ok: false, code: error.code };
     console.error('[offscreen] clipboard request failed', error);
     return { ok: false, code: 'internal' };
+  }
+}
+
+/** Builds the export zip for the service worker and answers with its blob URL. */
+export async function handleExportRequest(
+  message: ExportRequest,
+  senderUrl: string | undefined,
+): Promise<OffscreenReply> {
+  if (senderUrl !== chrome.runtime.getURL(SW_SCRIPT)) return { ok: false, code: 'internal' };
+  buildingCount++;
+  try {
+    const url = await buildExportUrl(message.notebookId);
+    liveUrls.add(url);
+    return { ok: true, text: url };
+  } catch (error) {
+    return { ok: false, code: error instanceof AppError ? error.code : 'internal' };
+  } finally {
+    buildingCount--;
   }
 }
 
@@ -59,14 +101,21 @@ export function createMessageListener(touch: () => void, doc: Document) {
     message: unknown,
     sender: chrome.runtime.MessageSender,
     sendResponse: (reply: OffscreenReply) => void,
-  ): false => {
+  ): boolean => {
     if (!isForOffscreen(message)) return false;
     touch();
     const senderUrl = sender.id === chrome.runtime.id ? sender.url : undefined;
+    if (isExportRequest(message)) {
+      void handleExportRequest(message, senderUrl).then(sendResponse);
+      return true;
+    }
     sendResponse(handleOffscreenRequest(message, senderUrl, doc));
     return false;
   };
 }
 
-const idle = createIdleCloser(() => window.close(), OFFSCREEN_IDLE_MS);
+const idle: { touch: () => void } = createIdleCloser(
+  () => (exportInFlight() ? idle.touch() : window.close()),
+  OFFSCREEN_IDLE_MS,
+);
 chrome.runtime.onMessage.addListener(createMessageListener(idle.touch, document));

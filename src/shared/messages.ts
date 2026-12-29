@@ -29,7 +29,9 @@ export type Reply<T> = { ok: true; data: T } | { ok: false; error: AppErrorShape
 /** Requests the service worker sends to the offscreen document (§7.3). */
 export type OffscreenRequest =
   | { target: 'offscreen'; type: 'clipboardRead' }
-  | { target: 'offscreen'; type: 'clipboardWrite'; text: string };
+  | { target: 'offscreen'; type: 'clipboardWrite'; text: string }
+  | { target: 'offscreen'; type: 'buildExport'; notebookId: string } // reply text = blob URL
+  | { target: 'offscreen'; type: 'revoke'; url: string };
 
 export type OffscreenReply = { ok: true; text: string } | { ok: false; code: ErrorCode };
 

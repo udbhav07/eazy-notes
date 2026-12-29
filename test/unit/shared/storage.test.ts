@@ -57,7 +57,13 @@ describe('storage accessors', () => {
       ].sort(),
     );
     expect(Object.keys(session).sort()).toEqual(
-      ['lastFallbackHash', 'notConnectedBadge', 'pendingSave', 'popupIntent'].sort(),
+      [
+        'lastFallbackHash',
+        'notConnectedBadge',
+        'pendingExports',
+        'pendingSave',
+        'popupIntent',
+      ].sort(),
     );
   });
 });

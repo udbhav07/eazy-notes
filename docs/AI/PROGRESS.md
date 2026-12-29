@@ -3,14 +3,16 @@
 Live status log. Read this first. Only the lead edits this file; teammates report to the lead and never write here (see `CLAUDE.md` § Team). The lead updates it after every committed task, blocker and decision, and commits it together with the next task commit. Requirements and design stay in [PRD.md](PRD.md) and [ARCHITECTURE.md](ARCHITECTURE.md); refer to them by ID here.
 
 ## Current status
-- Milestone: 8 — Export and first run (in progress; M7 reviewed and approved by the user 2026-12-29, who asked to build M8 and M9 in parallel where possible)
+- Milestone: 9 — Hardening and release (in progress; M8 complete 2026-12-29. The user asked to build M8 and M9 without stopping between them)
 - Last updated: 2026-12-29
-- Summary: M7 is done, with 12 tasks pushed to origin. M8 has started: T-8.1 and T-8.2 are running, and T-9.3 (no code dependencies) runs alongside them.
+- Summary: M8 is done.
+  - Export now saves one or all notebooks as a zip (notes.md plus images) to Downloads/eazy-notes. Settings always shows "Last backup", and the list shows a backup banner while Google isn't connected.
+  - A welcome page opens on first install.
+  - M9 so far: T-9.2 and T-9.3 are committed. T-9.1 is next, then T-9.4 (human-in-the-loop).
 
 ## Active work
 | Task ID | Owner (agent name) | Started | Notes |
 |---|---|---|---|
-| T-8.1 | fs-8-1 | 2026-12-29 | Export and backup reminder |
 
 ## Task board
 
@@ -62,12 +64,12 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 - [x] T-7.12 — Not-connected badge and banner (commit: db9debf)
 
 ### M8 — Export and first run
-- [ ] T-8.1 — Export and backup reminder
+- [x] T-8.1 — Export and backup reminder (commit: see next entry)
 - [x] T-8.2 — Welcome page (commit: 530eaba)
 
 ### M9 — Hardening and release
 - [ ] T-9.1 — Speed and accessibility checks
-- [x] T-9.2 — Upgrade and privacy guards (commit: see next entry)
+- [x] T-9.2 — Upgrade and privacy guards (commit: 12cdb48)
 - [x] T-9.3 — Privacy policy site (commit: 30c253e)
 - [ ] T-9.4 — Store package and listing (human-in-the-loop)
 

@@ -32,6 +32,7 @@ export type Notice = {
 /** One sync error for "Copy debug info". Never content, titles, URLs or tokens (§14). */
 export type ErrorLogEntry = { at: number; opKind: QueueOpKind; errorClass: string; code: string };
 
+export type PendingExport = { url: string; all: boolean };
 export type PopupIntent = { view: 'switcher' | 'grant'; at: number };
 export type PendingSave = { tabId: number; frameId: number; mode: 'A' | 'B'; at: number };
 
@@ -54,6 +55,8 @@ type SessionSchema = {
   popupIntent: PopupIntent;
   pendingSave: PendingSave;
   lastFallbackHash: string;
+  /** Export downloads in progress by download ID, so a restarted service worker can still finish them (§6.3). */
+  pendingExports: Record<string, PendingExport>;
   /** Set while the not-connected "!" on the toolbar icon was put there by `refreshNotConnectedBadge`. */
   notConnectedBadge: true;
 };
@@ -103,5 +106,6 @@ export const session = accessors<SessionSchema>(() => chrome.storage.session, {
   popupIntent: true,
   pendingSave: true,
   lastFallbackHash: true,
+  pendingExports: true,
   notConnectedBadge: true,
 });

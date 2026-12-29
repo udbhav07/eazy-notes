@@ -1,5 +1,8 @@
+import { getNotebook } from '../shared/db.ts';
 import { AppError } from '../shared/errors.ts';
 import type { OffscreenReply, OffscreenRequest } from '../shared/messages.ts';
+import { local, session, type PendingExport } from '../shared/storage.ts';
+import { localIsoDate } from '../shared/time.ts';
 
 const OFFSCREEN_URL = 'offscreen.html';
 const OFFSCREEN_JUSTIFICATION =
@@ -61,11 +64,86 @@ export const clipboardWrite = async (text: string): Promise<void> => {
   await sendToOffscreen({ target: 'offscreen', type: 'clipboardWrite', text });
 };
 
-// Stubs with final signatures; T-8.1 implements them.
-const notBuilt = (): Promise<never> => Promise.reject(new AppError('internal'));
+/** Characters a file name can't hold (Architecture §6.3 "Export"), plus control characters. */
+// eslint-disable-next-line no-control-regex -- control characters are exactly what is removed
+const UNSAFE_FILE_NAME = /[/\\:*?"<>|\u0000-\u001F\u007F]/g;
+
+/** Notebook name made safe for a file name: no `/\:*?"<>|` or control characters, no leading dots, no trailing spaces. */
+export const safeFileName = (name: string): string =>
+  name.replace(UNSAFE_FILE_NAME, '').replace(/^\.+/, '').trimEnd();
+
+const revoke = (url: string): Promise<string> =>
+  sendToOffscreen({ target: 'offscreen', type: 'revoke', url });
+
+// Every read-modify-write of `pendingExports` goes through this chain, so two never interleave.
+let pendingChain: Promise<unknown> = Promise.resolve();
+const changePending = <T>(
+  change: (pending: Record<string, PendingExport>) => Promise<T>,
+): Promise<T> => {
+  const result = pendingChain.then(async () => change((await session.pendingExports.get()) ?? {}));
+  pendingChain = result.catch(() => undefined);
+  return result;
+};
+
+const recordPending = (id: number, entry: PendingExport): Promise<void> =>
+  changePending((pending) => session.pendingExports.set({ ...pending, [id]: entry }));
+
+const takePending = (id: number): Promise<PendingExport | undefined> =>
+  changePending(async ({ [id]: entry, ...rest }) => {
+    if (entry !== undefined) await session.pendingExports.set(rest);
+    return entry;
+  });
+
+async function finishExport(id: number, state: 'complete' | 'interrupted'): Promise<void> {
+  const running = await takePending(id);
+  if (running === undefined) return;
+  try {
+    if (state === 'complete' && running.all) await local.lastExportAt.set(Date.now());
+  } finally {
+    await revoke(running.url);
+  }
+}
+
+const logFinishFailure = (error: unknown): void => {
+  console.error('[sw] finishing the export failed', error);
+};
 
 /** Builds the zip for one notebook, or all of them for 'all', and starts its download (M-34). */
-export const exportNotes: (notebookId: string) => Promise<void> = notBuilt;
+export async function exportNotes(notebookId: string): Promise<void> {
+  const all = notebookId === 'all';
+  const notebook = all ? undefined : await getNotebook(notebookId);
+  if (!all && notebook === undefined) throw new AppError('export-failed');
+  const name = notebook === undefined ? 'all' : safeFileName(notebook.name) || 'notebook';
+  const url = await sendToOffscreen({ target: 'offscreen', type: 'buildExport', notebookId });
+  let id: number;
+  try {
+    id = await chrome.downloads.download({
+      url,
+      filename: `eazy-notes/eazy-notes-${name}-${localIsoDate(Date.now())}.zip`,
+    });
+    // Kept in session storage: the service worker can stop while Chrome asks where to save.
+    await recordPending(id, { url, all });
+  } catch (error) {
+    console.error('[sw] starting the export download failed', error);
+    await revoke(url).catch((failure: unknown) => {
+      console.error('[sw] revoking the export URL failed', failure);
+    });
+    throw new AppError('export-failed');
+  }
+  // The download may have ended before it was recorded; the export itself has succeeded either way.
+  try {
+    const [item] = await chrome.downloads.search({ id });
+    if (item?.state === 'complete' || item?.state === 'interrupted') {
+      await finishExport(id, item.state);
+    }
+  } catch (error) {
+    logFinishFailure(error);
+  }
+}
 
 /** Revokes the export's blob URL once its download completes or is interrupted. */
-export const onDownloadChanged: (delta: chrome.downloads.DownloadDelta) => void = () => {};
+export function onDownloadChanged(delta: chrome.downloads.DownloadDelta): void {
+  const state = delta.state?.current;
+  if (state !== 'complete' && state !== 'interrupted') return;
+  finishExport(delta.id, state).catch(logFinishFailure);
+}
