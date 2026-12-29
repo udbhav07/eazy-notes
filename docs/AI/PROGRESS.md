@@ -10,8 +10,8 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
   - After M9 the user asked for a UI and messaging redesign (see Deviations, 2026-12-29 rows). It is built and committed together.
 
 ## User to-do (pending)
-- [ ] OAuth consent screen: add the domain in Search Console, publish the app, get the brand verified.
-- [ ] Chrome Web Store: upload the package and submit it.
+- [x] OAuth consent screen: domain udbhavsai.com verified in Search Console, app In production, branding verified (2026-12-29).
+- [x] Chrome Web Store: package uploaded and submitted; status Pending review (2026-12-30).
 - [ ] §15.4 manual checklist with a real Google account.
 - [ ] M7 real-Google-account checks.
 
