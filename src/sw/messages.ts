@@ -8,7 +8,7 @@ import {
   type Reply,
   type ReplyData,
 } from '../shared/messages.ts';
-import { getDebugInfo } from './alerts.ts';
+import { getDebugInfo, refreshNotConnectedBadge } from './alerts.ts';
 import { toastNowSaving } from './commands.ts';
 import { connectGoogle, disconnectGoogle } from './google/auth.ts';
 import {
@@ -70,6 +70,7 @@ const handlers: Handlers = {
   disconnectGoogle: () => disconnectGoogle(),
   export: (m) => exportNotes(m.notebookId),
   getDebugInfo: () => getDebugInfo(),
+  refreshBadge: () => refreshNotConnectedBadge(),
 };
 
 /** Only extension pages may message the SW; page scripts carry the web page's URL (§7.2). */

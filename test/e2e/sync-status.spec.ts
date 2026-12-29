@@ -114,7 +114,7 @@ test('a waiting note shows Not connected, then syncs after Connect', async ({
   await expect(line).toHaveText('Inbox · Not connected · 1 will sync when you connect');
   await expect(page.getByText('Waiting to sync')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await page.getByRole('button', { name: 'Connect', exact: true }).first().click();
   await expect(page.getByText('Synced', { exact: true })).toBeVisible();
   await expect(line).toHaveText('Inbox');
   await expect(page.getByRole('link', { name: 'Open Inbox in Google Docs' })).toHaveAttribute(
@@ -122,6 +122,69 @@ test('a waiting note shows Not connected, then syncs after Connect', async ({
     /docs\.google\.com\/document\/d\/.+/,
   );
   await expect(page.getByRole('link', { name: 'Open Drive folder' })).toBeVisible();
+});
+
+test('a waiting note shows the persistent "!" and banner until Google connects', async ({
+  context,
+  extensionId,
+}) => {
+  const fake = createGoogleFake();
+  const worker = await useFake(context, fake);
+  const page = await openPopup(context, extensionId);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(page.getByText('user@example.com')).toBeVisible();
+  await page.getByRole('button', { name: 'Disconnect' }).click();
+  await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Back' }).click();
+  const badge = (): Promise<string> => worker.evaluate(() => chrome.action.getBadgeText({}));
+  await expect.poll(badge).toBe('');
+
+  await seed(worker, note('a'), true);
+  await expect(page.getByText('1 note is waiting to be saved to Google Docs.')).toBeVisible();
+  await expect.poll(badge).toBe('!');
+
+  // Opening the popup clears the badge, then the SW sets it again.
+  await worker.evaluate(() => {
+    const calls: string[] = [];
+    const original = chrome.action.setBadgeText.bind(chrome.action);
+    (globalThis as unknown as { badgeCalls: string[] }).badgeCalls = calls;
+    chrome.action.setBadgeText = ((details: { text: string }) => {
+      calls.push(details.text);
+      return original(details);
+    }) as typeof chrome.action.setBadgeText;
+  });
+  const second = await context.newPage();
+  await second.addInitScript(() => {
+    const calls: string[] = [];
+    const original = chrome.action.setBadgeText.bind(chrome.action);
+    (globalThis as unknown as { badgeCalls: string[] }).badgeCalls = calls;
+    chrome.action.setBadgeText = ((details: { text: string }) => {
+      calls.push(details.text);
+      return original(details);
+    }) as typeof chrome.action.setBadgeText;
+  });
+  await second.goto(`chrome-extension://${extensionId}/popup.html`);
+  await expect(second.getByText('1 note is waiting', { exact: false })).toBeVisible();
+  // The popup clears the icon; the worker, not the popup, puts the "!" back.
+  await expect
+    .poll(() =>
+      second.evaluate(() => (globalThis as unknown as { badgeCalls: string[] }).badgeCalls),
+    )
+    .toEqual(['']);
+  await expect
+    .poll(() =>
+      worker.evaluate(() => (globalThis as unknown as { badgeCalls: string[] }).badgeCalls),
+    )
+    .toEqual(['!']);
+  await expect.poll(badge).toBe('!');
+
+  // Real Chrome would grant again after the revoke; the fake needs telling.
+  fake.revoked = false;
+  await page.getByRole('button', { name: 'Connect', exact: true }).last().click();
+  await expect(page.getByText('Synced', { exact: true })).toBeVisible();
+  await expect(page.getByText('is waiting to be saved')).toHaveCount(0);
+  await expect.poll(badge).toBe('');
 });
 
 test('a failed note shows its reason, and Retry syncs it', async ({ context, extensionId }) => {

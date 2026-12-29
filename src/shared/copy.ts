@@ -288,6 +288,12 @@ export function notConnected(waiting: number): string {
   return waiting === 0 ? 'Not connected' : `Not connected · ${waiting} will sync when you connect`;
 }
 
+/** Banner while Google isn't connected and notes are waiting (M-29); `waiting` is at least 1. */
+export function connectBanner(waiting: number): string {
+  const verb = waiting === 1 ? 'is' : 'are';
+  return `Please connect your Google account. ${count(waiting, 'note')} ${verb} waiting to be saved to Google Docs.`;
+}
+
 export function syncing(waiting: number): string {
   return `Syncing ${waiting}…`;
 }

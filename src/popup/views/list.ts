@@ -9,6 +9,7 @@ import {
   UNDO_DELETE_MS,
 } from '../../shared/constants.ts';
 import {
+  connectBanner,
   docAlmostFull,
   docRecreated,
   errorMessage,
@@ -355,6 +356,33 @@ export function renderList(
     }
   };
 
+  // Built once and toggled, so keyboard focus on Connect survives refreshes. Not a notice: it is
+  // derived from the Google status and the waiting count (M-29).
+  const connectMessage = document.createElement('span');
+  const connectButton = document.createElement('button');
+  connectButton.type = 'button';
+  connectButton.textContent = text.connect;
+  connectButton.addEventListener('click', () => void send({ type: 'connectGoogle' }));
+  const connectNotice = document.createElement('div');
+  connectNotice.className = 'banner';
+  connectNotice.setAttribute('role', 'status');
+  connectNotice.append(connectMessage, connectButton);
+
+  const renderConnectBanner = (waiting: number): void => {
+    const status = google?.status ?? 'disconnected';
+    const notConnected = status === 'disconnected' || status === 'reconnect';
+    if (waiting === 0 || !notConnected) {
+      if (!connectNotice.isConnected) return;
+      const hadFocus = connectNotice.contains(document.activeElement);
+      connectNotice.remove();
+      if (hadFocus && !disposed) search.focus({ preventScroll: true });
+      return;
+    }
+    const message = connectBanner(waiting);
+    if (connectMessage.textContent !== message) connectMessage.textContent = message;
+    if (!connectNotice.isConnected) banners.prepend(connectNotice);
+  };
+
   const buildRow = (note: Note, now: number): HTMLLIElement => {
     const li = noteRow(note, now, rowActions);
     const image = li.querySelector('img');
@@ -458,14 +486,16 @@ export function renderList(
     loaded = true;
     activeOption.textContent = showing(active.name);
     filterSelect.value = filter;
+    const sync = countSync(notes);
     head.update({
       notebookName: active.name,
-      ...countSync(notes),
+      ...sync,
       google,
       docId,
       offline: !navigator.onLine || backoffOffline,
     });
     renderBanners();
+    renderConnectBanner(sync.waiting);
     reconcile(false);
   };
 

@@ -547,7 +547,7 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
 - Role: backend
 - Depends on: T-6.3
 - Parallel-safe with: T-7.7, T-7.8, T-7.9, T-7.10
-- Files owned: `src/shared/copy.ts`, `src/sw/save.ts`, `test/unit/sw/save.test.ts`
+- Files owned: `src/shared/copy.ts`, `src/sw/save.ts`, `test/unit/sw/save.test.ts`, `test/integration/fallback.test.ts`, `test/integration/grant.test.ts`, `test/unit/sw/screenshot.test.ts`, `test/e2e/save.spec.ts`
 - Steps:
   1. `copy.ts`: add the offline save text, "Added to queue, waiting for internet connection for saving to <notebook> notes", with the same no-"notes notes" rule as the online text.
   2. `save.ts`: when `navigator.onLine` is false in the SW at toast time, use the offline text, with the preview added for copy-fallback saves; the pending-alert second line still applies. The write and queue are unchanged.
@@ -562,9 +562,9 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
 - Role: full-stack
 - Depends on: T-7.9, T-7.10, T-7.11 (shares `copy.ts`)
 - Parallel-safe with: T-7.7, T-7.8
-- Files owned: `src/sw/alerts.ts` (adds `refreshNotConnectedBadge()`), its call sites (the queue-change points in `src/sw/save.ts` and `src/sw/sync/ops.ts`, the status-change points in `src/sw/google/*` and `src/sw/messages.ts`), `src/sw/messages.ts` and `src/shared/messages.ts` (`refreshBadge`), `src/popup/main.ts` (badge clear, then `refreshBadge`), `src/popup/views/list.ts` (banner), `src/shared/copy.ts` (banner text), `test/unit/popup/list.test.ts`, `test/integration/alerts.test.ts`, `test/e2e/sync-status.spec.ts`
+- Files owned: `src/sw/alerts.ts` (adds `watchNotConnectedBadge()`), `src/sw/index.ts` (calls it at top level), `src/shared/storage.ts` (session key), `test/unit/shared/storage.test.ts`, `src/sw/messages.ts` and `src/shared/messages.ts` (`refreshBadge`), `src/popup/main.ts` (badge clear, then `refreshBadge`), `src/popup/views/list.ts` (banner), `src/shared/copy.ts` (banner text), `test/unit/popup/list.test.ts`, `test/integration/alerts.test.ts`, `test/e2e/sync-status.spec.ts`
 - Steps:
-  1. `refreshNotConnectedBadge()` in `alerts.ts`: when `google.status` is `disconnected` or `reconnect` and at least 1 op is `pending`, set the global badge "!" and record that in `chrome.storage.session`; otherwise clear the badge only if it set it. Call it on every queue change, every `google.status` change and on the `refreshBadge` message (Architecture §11).
+  1. `watchNotConnectedBadge()` in `alerts.ts`, called at top level in `src/sw/index.ts`: when `google.status` is `disconnected` or `reconnect` and a non-failed `append` op is in the queue, set the global badge "!" and record it in `chrome.storage.session` (`notConnectedBadge`); otherwise clear the badge only if it set it. Run it on `db` BroadcastChannel messages, on `chrome.storage.onChanged` for `google`, at SW start and on the `refreshBadge` message; alert and not-connected badge writes share one serial queue (Architecture §11).
   2. `popup/main.ts`: after clearing the alert badge on open, send `refreshBadge`; the popup never decides the badge itself.
   3. `list.ts` and `copy.ts`: non-dismissible warning banner "Please connect your Google account. N notes are waiting to be saved to Google Docs." with **Connect**, shown in the same condition and removed when it no longer holds.
   4. Tests: badge set/kept/cleared on queue and status changes, an alert "!" not cleared by it, kept after the popup opens; banner shown and hidden; e2e with the fake: Disconnect, save, "!" and banner, Connect, both gone.

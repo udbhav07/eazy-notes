@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as db from '../../../src/shared/db.ts';
 import { statusSlot } from '../../../src/popup/components/statusSlot.ts';
 import { header } from '../../../src/popup/components/header.ts';
 import { isOpenableUrl, noteRow, syncState } from '../../../src/popup/components/noteRow.ts';
@@ -8,9 +9,18 @@ import {
   emptyText,
   matchesQuery,
   parseChanged,
+  renderList,
   visibleNotes,
 } from '../../../src/popup/views/list.ts';
 import type { Note } from '../../../src/shared/types.ts';
+
+vi.mock('../../../src/shared/db.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof db>()),
+  listNotes: vi.fn(),
+  listNotebooks: vi.fn(() => Promise.resolve([])),
+  getNotebook: vi.fn(() => Promise.resolve(undefined)),
+  getQueueHead: vi.fn(() => Promise.resolve(undefined)),
+}));
 
 const NOW = 1_000_000_000_000;
 const MINUTE_MS = 60_000;
@@ -467,5 +477,85 @@ describe('parseChanged', () => {
     expect(parseChanged({ changed: [1] })).toBe('all');
     expect(parseChanged(null)).toBe('all');
     expect(parseChanged('x')).toBe('all');
+  });
+});
+
+describe('not-connected banner', () => {
+  const WARNING = 'Please connect your Google account.';
+  let googleState: { status: string } | undefined;
+
+  function mockBrowser(): void {
+    vi.stubGlobal('chrome', {
+      storage: {
+        local: {
+          get: (key: string) =>
+            Promise.resolve(key === 'google' && googleState ? { google: googleState } : {}),
+        },
+        onChanged: { addListener: () => undefined, removeListener: () => undefined },
+      },
+      runtime: { getPlatformInfo: () => Promise.resolve({ os: 'linux' }) },
+      commands: { getAll: () => Promise.resolve([]) },
+    });
+  }
+
+  async function show(notes: Note[], google?: { status: string }) {
+    googleState = google;
+    vi.mocked(db.listNotes).mockResolvedValue(notes);
+    const root = document.createElement('div');
+    document.body.append(root);
+    const view = renderList(root, { onSettings: () => undefined, onNotebook: () => undefined });
+    await vi.waitFor(() => expect(root.querySelector('.status-line')).not.toBeNull());
+    await vi.waitFor(() => expect(db.listNotes).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return { root, view };
+  }
+
+  beforeEach(() => {
+    mockBrowser();
+  });
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.unstubAllGlobals();
+  });
+
+  it('shows with the plural count while disconnected', async () => {
+    const { root } = await show([
+      note({ id: 'a', sync: 'pending' }),
+      note({ id: 'b', sync: 'pending' }),
+    ]);
+    expect(root.querySelector('.banner')?.textContent).toBe(
+      `${WARNING} 2 notes are waiting to be saved to Google Docs.Connect`,
+    );
+  });
+
+  it('uses the singular for one note and shows after access is lost', async () => {
+    const { root } = await show([note({ sync: 'pending' })], { status: 'reconnect' });
+    expect(root.querySelector('.banner span')?.textContent).toBe(
+      `${WARNING} 1 note is waiting to be saved to Google Docs.`,
+    );
+  });
+
+  it('has no Dismiss button', async () => {
+    const { root } = await show([note({ sync: 'pending' })]);
+    expect(root.querySelectorAll('.banner button')).toHaveLength(1);
+  });
+
+  it('stays hidden when nothing is waiting', async () => {
+    const { root } = await show([note({ sync: 'synced' })]);
+    expect(root.querySelector('.banner')).toBeNull();
+  });
+
+  it('stays hidden while connected', async () => {
+    const { root } = await show([note({ sync: 'pending' })], { status: 'connected' });
+    expect(root.querySelector('.banner')).toBeNull();
+  });
+
+  it('is removed once Google connects, and moves focus to search', async () => {
+    const { root, view } = await show([note({ sync: 'pending' })]);
+    root.querySelector<HTMLElement>('.banner button')?.focus();
+    googleState = { status: 'connected' };
+    view.refresh();
+    await vi.waitFor(() => expect(root.querySelector('.banner')).toBeNull());
+    expect(document.activeElement).toBe(root.querySelector('.search'));
   });
 });

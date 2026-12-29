@@ -367,6 +367,7 @@ Indexes: `byNotebookCreated` `[notebookId, createdAt]` (active-notebook list, ex
 | `popupIntent` | `{view: 'switcher' \| 'grant', at}` | Tells the popup which view to open after a hotkey. Valid 2 s (switcher) / 60 s (grant). |
 | `pendingSave` | `{tabId, frameId, mode: 'A' \| 'B', at}` | Save to finish after the clipboard permission is granted (M-08). Valid 60 s. |
 | `lastFallbackHash` | string | SHA-256 of the last fallback-saved text: refuses a repeat save (M-09). |
+| `notConnectedBadge` | `true` | The not-connected refresh set the global "!" (so it clears only its own). |
 
 ### 5.5 Relationships
 
@@ -925,7 +926,7 @@ Docs replies carry no `errors[0].reason`, so the classifier keys them on `apiSta
 | What the user sees offline | Each new note shows ⏳ "Waiting to sync"; header "Offline · N waiting". No alerts (they're only for ⚠ and Drive full). |
 | What the user sees during sync | Header "Syncing N…"; rows flip ⏳ → ✓ live via BroadcastChannel. |
 | Not connected | Notes are `pending` with "will sync when you connect"; backup reminder shown (M-35). The header always shows the state with **Connect**, also when N = 0 (then "Not connected"). |
-| Not connected: banner and badge | While `google.status` is `disconnected` or `reconnect` and at least 1 note is `pending` (waiting), `list.ts` shows a non-dismissible warning banner "Please connect your Google account. N notes are waiting to be saved to Google Docs." with **Connect** (not a `notices` entry: it is derived from status and queue count, so it vanishes when either changes). The toolbar icon shows the same persistent "!" (M-29, M-53). One SW function, `refreshNotConnectedBadge()` in `sw/alerts.ts`, owns it: it sets the global badge text "!" when that condition holds and, when it doesn't, clears the text only if it set it earlier (it records that in `chrome.storage.session`), so a sync-alert "!" is never cleared by it. It is called on every queue change (op added, op ends, note deleted), on every `google.status` change, and on the popup's `refreshBadge` message after the popup clears the alert "!" on open. The popup never decides the badge itself. |
+| Not connected: banner and badge | While `google.status` is `disconnected` or `reconnect` and at least 1 note is `pending` (waiting), `list.ts` shows a non-dismissible warning banner "Please connect your Google account. N notes are waiting to be saved to Google Docs." with **Connect** (not a `notices` entry: it is derived from status and queue count, so it vanishes when either changes). The toolbar icon shows the same persistent "!" (M-29, M-53). One SW watcher, `watchNotConnectedBadge()`, called at top level in `src/sw/index.ts`, owns it. "Waiting" means a non-failed `append` op exists in the queue. It sets the global badge text "!" when the condition holds and, when it doesn't, clears the text only if it set it earlier (recorded as the `notConnectedBadge` session key, §5.4), so a sync-alert "!" is never cleared by it. It listens on the `db` BroadcastChannel (queue and note changes) and on `chrome.storage.onChanged` for `google` (status changes), refreshes at SW start, and also runs on the popup's `refreshBadge` message after the popup clears the alert "!" on open. Alert badge writes and not-connected badge writes share one serial queue. The popup never decides the badge itself. |
 | Access lost (reconnect) | The header line always starts "Reconnect Google". The only stored reason is the wrong-account email (`google.wrongAccountEmail`, set by the §8.2 account check): when set, the wrong-account text follows; other auth failures show no reason, and no other reason is stored. |
 
 ---
@@ -1200,6 +1201,6 @@ Prototype items are R-1…R-25 below; T-2.2 and T-2.3 run them. Every fallback i
 | M-50 | Store listing (outside the codebase), §9.4 permission reasons, manifest snapshot test | |
 | M-51 | `SUPPORT_URL` in Settings and listing | |
 | M-52 | `getDebugInfo`, `errorLog` | |
-| M-53 | `sw/alerts.ts`: `chrome.notifications`, badge, `pendingAlerts`, `refreshNotConnectedBadge()` | |
+| M-53 | `sw/alerts.ts`: `chrome.notifications`, badge, `pendingAlerts`, `watchNotConnectedBadge()` | |
 
 **Gaps:** none in the design. Coverage of M-06, M-08, M-18, M-19, M-38 and M-40 depends on prototype results (R-1–R-7), each with an accepted fallback except M-40 (R-5), which has no fallback within the PRD's no-server rule; R-5 passed in T-2.3. M-49 and M-50 are release work rather than code; the architecture provides the hosting (`site/`) and the inputs (permission table, privacy guarantees) they need.

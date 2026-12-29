@@ -18,7 +18,8 @@ export type Message =
   | { type: 'connectGoogle' }
   | { type: 'disconnectGoogle' }
   | { type: 'export'; notebookId: string } // a notebook ID, or 'all'
-  | { type: 'getDebugInfo' };
+  | { type: 'getDebugInfo' }
+  | { type: 'refreshBadge' };
 
 export type MessageType = Message['type'];
 
@@ -61,6 +62,7 @@ export type ReplyData = {
   disconnectGoogle: void;
   export: void;
   getDebugInfo: DebugInfo;
+  refreshBadge: void;
 };
 
 /** Sends a message to the service worker and resolves with its typed reply. */
@@ -101,6 +103,7 @@ const payloadGuards: { readonly [K in MessageType]: (m: Fields) => boolean } = {
   disconnectGoogle: noPayload,
   export: (m) => isId(m.notebookId),
   getDebugInfo: noPayload,
+  refreshBadge: noPayload,
 };
 
 const isMessageType = (value: unknown): value is MessageType =>

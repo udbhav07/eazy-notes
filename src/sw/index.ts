@@ -1,4 +1,4 @@
-import { onNotificationClicked } from './alerts.ts';
+import { onNotificationClicked, watchNotConnectedBadge } from './alerts.ts';
 import { onAlarm, onCommand, onMenuClicked } from './commands.ts';
 import { onGrantPort, onPermissionsAdded, onPermissionsRemoved } from './fallback.ts';
 import { checkAccount } from './google/auth.ts';
@@ -48,3 +48,6 @@ chrome.identity.onSignInChanged.addListener(() => {
 chrome.notifications.onClicked.addListener((notificationId) => {
   run(onNotificationClicked(notificationId), 'notification click');
 });
+
+// One place sees every queue write (DB channel) and every Google status write (storage).
+watchNotConnectedBadge();

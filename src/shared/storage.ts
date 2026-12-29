@@ -54,6 +54,8 @@ type SessionSchema = {
   popupIntent: PopupIntent;
   pendingSave: PendingSave;
   lastFallbackHash: string;
+  /** Set while the not-connected "!" on the toolbar icon was put there by `refreshNotConnectedBadge`. */
+  notConnectedBadge: true;
 };
 
 export type StorageKey<T> = {
@@ -101,4 +103,5 @@ export const session = accessors<SessionSchema>(() => chrome.storage.session, {
   popupIntent: true,
   pendingSave: true,
   lastFallbackHash: true,
+  notConnectedBadge: true,
 });

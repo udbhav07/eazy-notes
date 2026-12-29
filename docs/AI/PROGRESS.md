@@ -5,11 +5,12 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 ## Current status
 - Milestone: 7 — Google Docs sync (complete; waiting for the user's review)
 - Last updated: 2026-12-29
-- Summary: M7 is done. All ten tasks are committed, and M8 starts after the user's review.
+- Summary: M7 is done. All twelve tasks are committed (T-7.11 and T-7.12 were added at the user's request during the M7 review), and M8 starts after the user's review.
   - Saved notes and screenshots sync to one Google Doc per notebook, in order, one at a time. Screenshots go through a temporary link-shared Drive copy that is always deleted.
   - Moves remove the old copy only if the user didn't change it; renames follow the notebook.
   - The popup header shows the connection and sync state with Connect, Retry now or Reconnect, a Retry button on each failed note, and one-time banners.
   - Final failures and Drive-full raise a Chrome notification plus the "!" badge. Placeholder icons ship in `src/icons/`.
+  - Saves made while offline or not connected now say so in the toast; while not connected with notes waiting, a '!' stays on the icon and the popup shows a Connect banner.
   - Verified against the Google fake only. A real Google account check is pending (Next up 1).
 
 ## Active work
@@ -62,8 +63,8 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 - [x] T-7.8 — Move and rename sync ops (commit: 750fe0c)
 - [x] T-7.9 — Sync status in the popup (commit: fa0bfe3)
 - [x] T-7.10 — Sync alerts and debug info (commit: 241135d)
-- [x] T-7.11 — Offline and not-connected save toast (commit: see next entry)
-- [ ] T-7.12 — Not-connected badge and banner
+- [x] T-7.11 — Offline and not-connected save toast (commit: db5921c)
+- [x] T-7.12 — Not-connected badge and banner (commit: see next entry)
 
 ### M8 — Export and first run
 - [ ] T-8.1 — Export and backup reminder
@@ -159,7 +160,8 @@ Required by IMPLEMENTATION-PLAN M2 (Architecture §18). A fallback listed in §1
 | 2026-12-29 | T-7.7 changes. (1) `classify()` also maps `AppError('google-bad-image')` to per-note permanent `google-bad-image`; an image that is corrupt, not a PNG, truncated or missing fails the note at once. (2) The image upload is scaled to `IMAGE_UPLOAD_MAX_WIDTH_PX` (1250 px, about 2× the default content width) and 25 MP, with the size read from the PNG header. (3) A failed temp-file delete is logged as `imageDelete`; the record stays for the runner's cleanup. (4) T-7.7 also edits `src/sw/sync/classify.ts`, `test/unit/sw/sync/classify.test.ts` and `test/integration/appendText.test.ts`. | §10.2 lists 'bad image' as per-note permanent; §10.3 named only Google and network errors as classifier input. Raised by rv-7-7. | ARCHITECTURE §10.3; IMPLEMENTATION-PLAN T-7.7 Files owned | ARCHITECTURE §10.3; IMPLEMENTATION-PLAN T-7.7 (2026-12-29) |
 | 2026-12-29 | Header wording (M-29). When disconnected, the header always shows the state with **Connect**, including when N = 0; `notConnected(0)` reads 'Not connected'. The access-lost line always starts 'Reconnect Google'. The only stored reason is the wrong-account email: when `wrongAccountEmail` is set, the wrongAccount text follows; other auth failures show no reason, and GoogleState gets no new field. The runner adds a `sharingBlocked` notice, once per notebook, when an op ends as `google-sharing-blocked`. T-7.9 also edits `src/shared/copy.ts` and `src/sw/sync/ops.ts` (dismissNotice, addNotice export). | rv-7-9 Q1. M-29 puts no condition on N; GoogleState stores no reason except the wrong-account email. | PRD M-29 (the reason wording); ARCHITECTURE §11, §5.3; IMPLEMENTATION-PLAN T-7.9 | PRD M-29; ARCHITECTURE §5.3, §11; IMPLEMENTATION-PLAN T-7.9 (2026-12-29) |
 | 2026-12-29 | T-7.8 changes. (1) After a move's removal, the old Doc's `docCache` entry is dropped, not updated; the next append does one full read. (2) A move removes the old copy only if the named range still ends where its paragraph's text ends; text the user typed after the note keeps the old copy in place. Image notes, which have no hash, get the same check. (3) A rename whose Doc is gone or denied clears the notebook's `docId` and finishes, with no notice (§10.2). (4) T-7.8 also edits `test/integration/appendText.test.ts`. | Raised by rv-7-8. The PRD key rule 'Moving a note the user edited: the old Doc is left alone'; buildRemove deletes to the paragraph end. | ARCHITECTURE §6.4 or §7.4 (docCache 'drop or update'), §10.2; IMPLEMENTATION-PLAN T-7.8 | ARCHITECTURE §6.4, §10.2; IMPLEMENTATION-PLAN T-7.8 (2026-12-29) |
-| 2026-12-29 | T-7.11 also edits `test/integration/fallback.test.ts`, `test/integration/grant.test.ts` and `test/unit/sw/screenshot.test.ts` (their setup now seeds a connected `google`), plus `test/e2e/save.spec.ts` (a fresh profile now expects the not-connected toast). | The toast now depends on `google.status`. Raised by rv-7-11. | IMPLEMENTATION-PLAN T-7.11 Files owned | pending |
+| 2026-12-29 | T-7.11 also edits `test/integration/fallback.test.ts`, `test/integration/grant.test.ts` and `test/unit/sw/screenshot.test.ts` (their setup now seeds a connected `google`), plus `test/e2e/save.spec.ts` (a fresh profile now expects the not-connected toast). | The toast now depends on `google.status`. Raised by rv-7-11. | IMPLEMENTATION-PLAN T-7.11 Files owned | IMPLEMENTATION-PLAN T-7.11 Files owned (2026-12-29) |
+| 2026-12-29 | T-7.12 design. (1) There's one SW watcher, `watchNotConnectedBadge()`, called at top level in `src/sw/index.ts`. It listens on the `db` BroadcastChannel (queue/note changes) and on `chrome.storage.onChanged` for `google` (status changes), refreshes at SW start, and also runs on `refreshBadge`. It replaces per-call-site hooks in save.ts, ops.ts and google/*. (2) A new session key, `notConnectedBadge: true`, means the not-connected refresh set the global '!'. (3) Alert badge writes and not-connected badge writes share one serial queue. (4) T-7.12 also edits `src/sw/index.ts` and `src/shared/storage.ts`. | Raised by rv-7-12. One central hook covers every queue and status change; the session key belongs in the §5.4 list. | ARCHITECTURE §5.4, §11; IMPLEMENTATION-PLAN T-7.12 (Files owned, step 1) | ARCHITECTURE §5.4, §11, M-53 row; IMPLEMENTATION-PLAN T-7.12 (2026-12-29) |
 
 ## Deviations from docs
 Anything built differently from PRD.md or ARCHITECTURE.md, and why. Each one needs the user's approval. Pre-approved §18 fallbacks go under Spike results, not here; a fallback that changes what a doc says also gets a Decisions row.

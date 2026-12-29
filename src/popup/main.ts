@@ -107,6 +107,9 @@ async function openHousekeeping(): Promise<void> {
   const reply = await request({ type: 'sweep' });
   if (!reply.ok) console.error('[popup] sweep failed', reply.error);
   await chrome.action.setBadgeText({ text: '' });
+  // The popup never decides the badge: the SW puts the not-connected "!" back if it still applies.
+  const badge = await request({ type: 'refreshBadge' });
+  if (!badge.ok) console.error('[popup] refreshBadge failed', badge.error);
 }
 
 async function showVersion(output: HTMLElement): Promise<void> {
