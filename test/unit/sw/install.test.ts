@@ -13,7 +13,7 @@ vi.mock('../../../src/sw/notebooks.ts', () => ({ sweep: services.sweep }));
 vi.mock('../../../src/sw/google/auth.ts', () => ({ checkAccount: services.checkAccount }));
 vi.mock('../../../src/sw/sync/runner.ts', () => ({ kick: services.kick }));
 
-const { ensureInbox, onInstalled, onStartup, SAVE_MENU_ID } =
+const { ensureInbox, migrateSettings, onInstalled, onStartup, SAVE_MENU_ID, SETTINGS_VERSION } =
   await import('../../../src/sw/install.ts');
 
 const UPDATE = { reason: 'update' } as chrome.runtime.InstalledDetails;
@@ -122,6 +122,42 @@ describe('onInstalled', () => {
       expect.objectContaining({ id: INBOX_ID, name: 'Inbox', nameKey: 'inbox' }),
     ]);
     expect(storage.get('activeNotebookId')).toBe(INBOX_ID);
+  });
+});
+
+describe('settingsVersion', () => {
+  it('stamps a fresh install with the current version', async () => {
+    await onInstalled(INSTALL);
+    expect(storage.get('settingsVersion')).toBe(SETTINGS_VERSION);
+  });
+
+  it('upgrades an update from a release that stored no version, keeping other settings', async () => {
+    storage.set('activeNotebookId', 'react');
+    await onInstalled(UPDATE);
+    expect(storage.get('settingsVersion')).toBe(SETTINGS_VERSION);
+    expect(storage.get('activeNotebookId')).toBe('react');
+  });
+
+  it('leaves an up-to-date version alone', async () => {
+    storage.set('settingsVersion', SETTINGS_VERSION);
+    await migrateSettings();
+    expect(storage.get('settingsVersion')).toBe(SETTINGS_VERSION);
+  });
+});
+
+describe('settingsVersion failure', () => {
+  it('still sets everything else up and reports the failure', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-misused-promises -- the real set() overload returns a promise
+    vi.spyOn(chrome.storage.local, 'set').mockImplementation((items: Record<string, unknown>) => {
+      if ('settingsVersion' in items) return Promise.reject(new Error('version write failed'));
+      for (const [key, value] of Object.entries(items)) storage.set(key, value);
+      return Promise.resolve();
+    });
+    await expect(onInstalled(INSTALL)).rejects.toThrow('version write failed');
+    expect(await getNotebook(INBOX_ID)).toBeDefined();
+    expect(storage.get('activeNotebookId')).toBe(INBOX_ID);
+    expect(menus.has(SAVE_MENU_ID)).toBe(true);
+    expect(chrome.tabs.create).toHaveBeenCalledOnce();
   });
 });
 

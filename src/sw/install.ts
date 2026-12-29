@@ -39,6 +39,26 @@ export async function ensureInbox(now: number): Promise<void> {
   }
 }
 
+type SettingsMigration = () => Promise<void>;
+
+/**
+ * `settingsMigrations[v]` upgrades `chrome.storage.local` from settingsVersion v to v + 1 (§5.6).
+ * Steps are idempotent and never delete user data. Append only. Step 0 only stamps the version:
+ * releases before it stored no marker and need no change.
+ */
+export const settingsMigrations: readonly SettingsMigration[] = [() => Promise.resolve()];
+
+export const SETTINGS_VERSION = settingsMigrations.length;
+
+/** Runs the pending `chrome.storage.local` migrations in order, saving progress after each. */
+export async function migrateSettings(): Promise<void> {
+  const stored = (await local.settingsVersion.get()) ?? 0;
+  for (let version = stored; version < SETTINGS_VERSION; version++) {
+    await settingsMigrations[version]?.();
+    await local.settingsVersion.set(version + 1);
+  }
+}
+
 async function openWelcome(): Promise<void> {
   await chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
 }
@@ -49,16 +69,21 @@ async function recreateSaveMenu(): Promise<void> {
 }
 
 /**
- * `runtime.onInstalled`, every reason (§6.3). Removing all menus first means a reload or an
+ * `runtime.onInstalled`, every reason (§6.3). Settings migrate on every reason: a fresh install just gets stamped. Removing all menus first means a reload or an
  * update never hits a duplicate-id error. The welcome tab opens only on install (M-48). Inbox and the menu are set up independently, so a
  * menu failure never leaves the user without Inbox (M-15); the first failure is rethrown.
  */
 export async function onInstalled(details: chrome.runtime.InstalledDetails): Promise<void> {
-  const results = await Promise.allSettled([
-    ensureInbox(Date.now()),
-    recreateSaveMenu(),
-    details.reason === 'install' ? openWelcome() : Promise.resolve(),
-  ]);
+  // Settings migrate first and alone, so no step can race the setup below (e.g. activeNotebookId).
+  const migration = await Promise.allSettled([migrateSettings()]);
+  const results = [
+    ...migration,
+    ...(await Promise.allSettled([
+      ensureInbox(Date.now()),
+      recreateSaveMenu(),
+      details.reason === 'install' ? openWelcome() : Promise.resolve(),
+    ])),
+  ];
   const failure = results.find((result) => result.status === 'rejected');
   if (failure) throw failure.reason;
 }

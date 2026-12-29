@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "stores": {
+    "notebooks": [
+      {
+        "id": "inbox",
+        "name": "Inbox",
+        "nameKey": "inbox",
+        "createdAt": 1700000000000,
+        "lastUsedAt": 1700000500000
+      },
+      {
+        "id": "nb-react",
+        "name": "React",
+        "nameKey": "react",
+        "docId": "doc-123",
+        "createdAt": 1700000100000,
+        "lastUsedAt": 1700000400000
+      }
+    ],
+    "notes": [
+      {
+        "id": "n1",
+        "notebookId": "nb-react",
+        "type": "text",
+        "plain": "useEffect runs after paint",
+        "markdown": "`useEffect` runs after paint",
+        "title": "React docs",
+        "url": "https://react.dev/reference",
+        "createdAt": 1700000200000,
+        "sync": "synced",
+        "docId": "doc-123",
+        "rangeName": "note-n1",
+        "contentHash": "abc123"
+      },
+      {
+        "id": "n2",
+        "notebookId": "inbox",
+        "type": "image",
+        "plain": "",
+        "title": "Diagram",
+        "url": "https://example.test/a",
+        "createdAt": 1700000300000,
+        "imageWidthCss": 320,
+        "sync": "pending"
+      },
+      {
+        "id": "n3",
+        "notebookId": "inbox",
+        "type": "text",
+        "plain": "failed note",
+        "title": "Big",
+        "url": "https://example.test/b",
+        "createdAt": 1700000350000,
+        "sync": "failed",
+        "syncReason": "google-doc-too-big"
+      },
+      {
+        "id": "n4",
+        "notebookId": "nb-react",
+        "type": "text",
+        "plain": "deleted note",
+        "title": "Gone",
+        "url": "https://example.test/c",
+        "createdAt": 1700000360000,
+        "sync": "synced",
+        "docId": "doc-123",
+        "deletedAt": 1700000370000,
+        "deletedOp": {
+          "seq": 3,
+          "kind": "append",
+          "noteId": "n4",
+          "status": "waiting",
+          "attempts": 1,
+          "kills": 0,
+          "nextAt": 1700000360000
+        }
+      }
+    ],
+    "thumbs": [
+      {
+        "noteId": "n2",
+        "blob": {
+          "$blob": "dGh1bWI=",
+          "type": "image/png"
+        }
+      }
+    ],
+    "images": [
+      {
+        "noteId": "n2",
+        "blob": {
+          "$blob": "aW1hZ2U=",
+          "type": "image/png"
+        }
+      }
+    ],
+    "queue": [
+      {
+        "seq": 1,
+        "kind": "append",
+        "noteId": "n2",
+        "status": "ready",
+        "attempts": 0,
+        "kills": 0,
+        "nextAt": 1700000300000
+      },
+      {
+        "seq": 2,
+        "kind": "rename",
+        "notebookId": "nb-react",
+        "status": "waiting",
+        "attempts": 2,
+        "kills": 0,
+        "firstTriedAt": 1700000310000,
+        "nextAt": 1700000900000,
+        "lastReason": "google-offline"
+      },
+      {
+        "seq": 4,
+        "kind": "move",
+        "noteId": "n1",
+        "status": "running",
+        "attempts": 1,
+        "kills": 0,
+        "nextAt": 1700000380000
+      },
+      {
+        "seq": 5,
+        "kind": "append",
+        "noteId": "n3",
+        "status": "failed",
+        "attempts": 5,
+        "kills": 0,
+        "nextAt": 1700000390000,
+        "lastReason": "google-doc-too-big"
+      }
+    ],
+    "pendingDriveFiles": [
+      {
+        "fileId": "file-1",
+        "createdAt": 1700000150000
+      }
+    ]
+  }
+}
