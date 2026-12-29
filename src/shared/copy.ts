@@ -265,7 +265,7 @@ export function createNotebookNamed(typed: string): string {
 
 /** Header segments (M-29); join them with `headerLine`. */
 export function notConnected(waiting: number): string {
-  return `Not connected · ${waiting} will sync when you connect`;
+  return waiting === 0 ? 'Not connected' : `Not connected · ${waiting} will sync when you connect`;
 }
 
 export function syncing(waiting: number): string {

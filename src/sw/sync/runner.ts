@@ -13,7 +13,13 @@ import {
   listPendingDriveFiles,
   openDb,
 } from '../../shared/db.ts';
-import { parkOp, removePendingDriveFile, settleOp, updateOp } from '../../shared/db.write.ts';
+import {
+  parkOp,
+  removePendingDriveFile,
+  requeueNote,
+  settleOp,
+  updateOp,
+} from '../../shared/db.write.ts';
 import { AppError } from '../../shared/errors.ts';
 import { local } from '../../shared/storage.ts';
 import type { QueueOp, QueueOpKind, SyncReason } from '../../shared/types.ts';
@@ -22,16 +28,34 @@ import { GoogleError, NetworkError } from '../google/client.ts';
 import { checkAccount } from '../google/auth.ts';
 import { deleteFile } from '../google/drive.ts';
 import { classify, type Verdict } from './classify.ts';
-import { forgetDoc, logSyncError, runOp, type OpResult, type RunContext } from './ops.ts';
-
-// Stubs with final signatures; T-7.9 implements them.
-const notBuilt = (): Promise<never> => Promise.reject(new AppError('internal'));
+import {
+  addNotice,
+  forgetDoc,
+  logSyncError,
+  runOp,
+  type OpResult,
+  type RunContext,
+} from './ops.ts';
 
 /** Re-adds a ⚠ note's op with a new `seq`, so it goes to the end of the Doc (M-42). */
-export const retryNote: (noteId: string) => Promise<void> = notBuilt;
+export async function retryNote(noteId: string): Promise<void> {
+  await requeueNote(noteId);
+  announce([noteId]);
+  kick();
+}
 
 /** Clears pause and backoff, then kicks the runner. */
-export const retryNow: () => Promise<void> = notBuilt;
+export async function retryNow(): Promise<void> {
+  const google = await local.google.get();
+  if (google?.pausedReason !== undefined)
+    await local.google.set({ ...google, pausedReason: undefined });
+  const now = Date.now();
+  for (const op of await (await openDb()).getAll('queue')) {
+    if (op.status === 'waiting' && op.nextAt > now) await updateOp(op.seq, { nextAt: now });
+  }
+  announce('all');
+  kick();
+}
 
 const SYNC_ALARM = 'sync';
 
@@ -249,6 +273,8 @@ async function applyVerdict(
     case 'permanent':
       await logError(head.kind, error);
       await failOp(head, verdict.reason);
+      if (verdict.reason === 'google-sharing-blocked' && notebookId)
+        await addNotice('sharingBlocked', notebookId);
       return true;
     case 'pause':
       await logError(head.kind, error);

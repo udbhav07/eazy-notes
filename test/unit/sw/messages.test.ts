@@ -14,6 +14,7 @@ const services = vi.hoisted(() => ({
   kick: vi.fn(),
   retryNote: vi.fn(),
   retryNow: vi.fn(),
+  dismissNotice: vi.fn(),
   connectGoogle: vi.fn(),
   disconnectGoogle: vi.fn(),
   exportNotes: vi.fn(),
@@ -36,6 +37,7 @@ vi.mock('../../../src/sw/sync/runner.ts', () => ({
   retryNote: services.retryNote,
   retryNow: services.retryNow,
 }));
+vi.mock('../../../src/sw/sync/ops.ts', () => ({ dismissNotice: services.dismissNotice }));
 vi.mock('../../../src/sw/google/auth.ts', () => ({
   connectGoogle: services.connectGoogle,
   disconnectGoogle: services.disconnectGoogle,
@@ -150,6 +152,7 @@ describe('handleMessage routing', () => {
     [{ type: 'undoDelete', noteId: 'n1' }, 'undoDelete', ['n1']],
     [{ type: 'retryNote', noteId: 'n1' }, 'retryNote', ['n1']],
     [{ type: 'retryNow' }, 'retryNow', []],
+    [{ type: 'dismissNotice', noticeId: 'x1' }, 'dismissNotice', ['x1']],
     [{ type: 'sweep' }, 'sweep', []],
     [{ type: 'connectGoogle' }, 'connectGoogle', []],
     [{ type: 'disconnectGoogle' }, 'disconnectGoogle', []],

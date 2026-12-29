@@ -83,3 +83,4 @@ export const DOC_DEFAULT_CONTENT_WIDTH_PT = 468;
 export const GOOGLE_DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 export const GOOGLE_REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 export const DRIVE_FOLDER_URL = 'https://drive.google.com/drive/folders/';
+export const DOC_URL = 'https://docs.google.com/document/d/';

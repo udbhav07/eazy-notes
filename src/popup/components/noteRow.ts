@@ -46,6 +46,8 @@ export type RowActions = {
   onMove: (note: Note) => void;
   /** Resolves when the reply is in; the row's buttons stay disabled until then. */
   onDelete: (note: Note) => Promise<void>;
+  /** Re-queues a ⚠ note (M-42). */
+  onRetry: (note: Note) => Promise<void>;
 };
 
 function actionButtons(note: Note, actions: RowActions): HTMLElement {
@@ -64,6 +66,18 @@ function actionButtons(note: Note, actions: RowActions): HTMLElement {
     actions.onDelete(note).then(enable, enable);
   });
   const buttons = element('div', 'note-actions');
+  if (note.sync === 'failed') {
+    const retry = element('button', 'retry-button', text.retry);
+    retry.type = 'button';
+    retry.addEventListener('click', () => {
+      retry.disabled = true;
+      const enable = (): void => {
+        retry.disabled = false;
+      };
+      actions.onRetry(note).then(enable, enable);
+    });
+    buttons.append(retry);
+  }
   buttons.append(move, remove);
   return buttons;
 }

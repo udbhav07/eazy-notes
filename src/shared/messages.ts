@@ -13,6 +13,7 @@ export type Message =
   | { type: 'undoDelete'; noteId: string }
   | { type: 'retryNote'; noteId: string }
   | { type: 'retryNow' }
+  | { type: 'dismissNotice'; noticeId: string }
   | { type: 'sweep' }
   | { type: 'connectGoogle' }
   | { type: 'disconnectGoogle' }
@@ -54,6 +55,7 @@ export type ReplyData = {
   undoDelete: void;
   retryNote: void;
   retryNow: void;
+  dismissNotice: void;
   sweep: void;
   connectGoogle: void;
   disconnectGoogle: void;
@@ -93,6 +95,7 @@ const payloadGuards: { readonly [K in MessageType]: (m: Fields) => boolean } = {
   undoDelete: (m) => isId(m.noteId),
   retryNote: (m) => isId(m.noteId),
   retryNow: noPayload,
+  dismissNotice: (m) => isId(m.noticeId),
   sweep: noPayload,
   connectGoogle: noPayload,
   disconnectGoogle: noPayload,

@@ -179,7 +179,7 @@ test('the header dropdown returns to the list after a pick', async ({ context, e
   await page.keyboard.type('rea');
   await page.keyboard.press('Enter');
   await expect(page.getByLabel('Search notes')).toBeVisible();
-  await expect(page.locator('.status-line')).toHaveText('React');
+  await expect(page.locator('.status-line')).toHaveText('React · Not connected');
   expect(await activeNotebookId(worker)).toBe(reactId);
   expect(await closeCalled(page)).toBe(false);
 });
@@ -195,7 +195,7 @@ test('the dropdown creates a notebook through "New notebook…"', async ({
   await expect(page.getByRole('combobox', { name: 'New notebook…' })).toBeFocused();
   await page.keyboard.type('Rust');
   await page.keyboard.press('Enter');
-  await expect(page.locator('.status-line')).toHaveText('Rust');
+  await expect(page.locator('.status-line')).toHaveText('Rust · Not connected');
 });
 
 test('an open popup answers the SW, so no second switcher is drawn in the page', async ({

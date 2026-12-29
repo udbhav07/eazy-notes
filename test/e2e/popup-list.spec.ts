@@ -90,7 +90,9 @@ test('lists the active notebook newest first with sync labels and counts', async
   await expect(rows).toHaveText(['Alpha snippet', 'Gamma note']);
   await expect(page.getByText('Synced', { exact: true })).toBeVisible();
   await expect(page.getByText('Sync failed: The Doc is too big. Retry')).toBeVisible();
-  await expect(page.locator('.status-line')).toHaveText("Inbox · 1 waiting · 1 didn't sync");
+  await expect(page.locator('.status-line')).toHaveText(
+    "Inbox · Not connected · 1 will sync when you connect · 1 didn't sync",
+  );
   await expect(page.getByRole('link', { name: 'Title a' })).toHaveAttribute(
     'href',
     'https://example.com/a',
@@ -142,7 +144,9 @@ test('updates the open popup after a save', async ({ context, extensionId }) => 
     notebooks: [],
   });
   await expect(page.locator('.note .snippet').first()).toHaveText('Fresh note');
-  await expect(page.locator('.status-line')).toHaveText("Inbox · 2 waiting · 1 didn't sync");
+  await expect(page.locator('.status-line')).toHaveText(
+    "Inbox · Not connected · 2 will sync when you connect · 1 didn't sync",
+  );
 });
 
 test('renders 100 rows first and more on scroll', async ({ context, extensionId }) => {
@@ -184,7 +188,9 @@ test('keeps rows, scroll position and thumbnails when one note changes', async (
   await expect(page.locator('.note')).toHaveCount(2 * PAGE_SIZE);
   const after = await page.locator('.results').evaluate((element) => element.scrollTop);
   expect(after).toBe(before);
-  await expect(page.locator('.status-line')).toHaveText('Inbox · 1 waiting');
+  await expect(page.locator('.status-line')).toHaveText(
+    'Inbox · Not connected · 1 will sync when you connect',
+  );
 });
 
 test('a broadcast does not flip the chosen filter back', async ({ context, extensionId }) => {
@@ -222,7 +228,9 @@ test('removes a deleted note and updates the counts', async ({ context, extensio
     notebooks: [],
   });
   await expect(page.locator('.note .snippet')).toHaveText(['Alpha snippet']);
-  await expect(page.locator('.status-line')).toHaveText('Inbox · 1 waiting');
+  await expect(page.locator('.status-line')).toHaveText(
+    'Inbox · Not connected · 1 will sync when you connect',
+  );
 });
 
 test('keeps focus on the row link when that same note is rebuilt', async ({

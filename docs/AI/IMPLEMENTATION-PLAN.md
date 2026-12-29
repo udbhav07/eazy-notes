@@ -504,9 +504,9 @@ Goal: everything in PRD "Done means" about Docs works against the Google fake: c
 - Role: backend
 - Depends on: T-7.7
 - Parallel-safe with: T-7.9, T-7.10
-- Files owned: `src/sw/sync/ops.ts` (move, rename), `test/integration/moveRename.test.ts`
+- Files owned: `src/sw/sync/ops.ts` (move, rename), `test/integration/moveRename.test.ts`, `test/integration/appendText.test.ts`
 - Steps:
-  1. Move: find the named range in the old Doc. Remove it with `buildRemove` only if `contentHash` still matches and update `docCache`, then append to the new Doc.
+  1. Move: find the named range in the old Doc. Remove it with `buildRemove` only if `contentHash` still matches (image notes: no hash) and the range still ends at its paragraph's end, then drop the old Doc's `docCache` entry (§6.4), then append to the new Doc.
   2. Rename: rename the notebook's Doc if it has one, otherwise no-op.
   3. Tests: synced / unsynced / in-flight append / source edited / source deleted / rename with and without a Doc.
 - Done when: required commands pass, and every §15.2 Move case passes.

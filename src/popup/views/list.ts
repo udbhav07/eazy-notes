@@ -9,16 +9,26 @@ import {
   UNDO_DELETE_MS,
 } from '../../shared/constants.ts';
 import {
+  docAlmostFull,
+  docRecreated,
   errorMessage,
   movedTo,
   noNotesYet,
+  sharingBlocked,
   showing,
   text,
   type Platform,
 } from '../../shared/copy.ts';
-import { getNote, getThumb, listNotebooks, listNotes } from '../../shared/db.ts';
+import {
+  getNote,
+  getNotebook,
+  getQueueHead,
+  getThumb,
+  listNotebooks,
+  listNotes,
+} from '../../shared/db.ts';
 import { request } from '../../shared/messages.ts';
-import { local, type ListFilter } from '../../shared/storage.ts';
+import { local, type GoogleState, type ListFilter, type Notice } from '../../shared/storage.ts';
 import type { Note } from '../../shared/types.ts';
 
 const SAVE_COMMAND = 'save-selection';
@@ -132,12 +142,21 @@ export function renderList(
   let queue: Promise<void> = Promise.resolve();
   let undoNoteId: string | undefined;
   let focusRowAfterUndo: string | undefined;
+  let google: GoogleState | undefined;
+  let docId: string | undefined;
+  let backoffOffline = false;
+  let noticeList: Notice[] = [];
+  const notebookNames = new Map<string, string>();
 
   const head = header({
     onSettings: handlers.onSettings,
     onNotebook: handlers.onNotebook,
     onFailed: () => selectFilter('failed'),
+    onConnect: () => void send({ type: 'connectGoogle' }),
+    onRetryNow: () => void send({ type: 'retryNow' }),
   });
+  const banners = document.createElement('div');
+  banners.className = 'banners';
   const search = document.createElement('input');
   search.type = 'search';
   search.className = 'search';
@@ -161,7 +180,7 @@ export function renderList(
   empty.className = 'empty';
   // Before the rows, so Tab reaches Undo after the filters and not after 100 rows.
   const status = statusSlot();
-  root.replaceChildren(head.element, controls, status.element, results);
+  root.replaceChildren(head.element, banners, controls, status.element, results);
 
   const dropThumbsExcept = (keep: ReadonlyMap<string, unknown>): void => {
     for (const [id, url] of thumbUrls) {
@@ -266,7 +285,75 @@ export function renderList(
     }
   };
 
-  const rowActions: RowActions = { onMove: openMove, onDelete: deleteRow };
+  function send(message: Parameters<typeof request>[0]): Promise<void> {
+    return request(message).then(
+      (reply) => {
+        if (!reply.ok) status.show(reply.error.message, { ms: UNDO_DELETE_MS });
+      },
+      (error: unknown) => {
+        console.error('[popup] request failed', error);
+        status.show(errorMessage('internal', platform), { ms: UNDO_DELETE_MS });
+      },
+    );
+  }
+
+  const rowActions: RowActions = {
+    onMove: openMove,
+    onDelete: deleteRow,
+    onRetry: (note) => send({ type: 'retryNote', noteId: note.id }),
+  };
+
+  const noticeText = (notice: Notice): string => {
+    const name = notebookNames.get(notice.notebookId ?? '') ?? text.inboxName;
+    if (notice.kind === 'docRecreated') return docRecreated(name);
+    return notice.kind === 'docAlmostFull' ? docAlmostFull(name) : sharingBlocked(name);
+  };
+
+  const bannerById = new Map<string, HTMLElement>();
+
+  const buildBanner = (notice: Notice): HTMLElement => {
+    const banner = document.createElement('div');
+    banner.className = 'banner';
+    banner.setAttribute('role', 'status');
+    const message = document.createElement('span');
+    message.textContent = noticeText(notice);
+    const dismiss = document.createElement('button');
+    dismiss.type = 'button';
+    dismiss.textContent = text.dismiss;
+    dismiss.addEventListener('click', () => {
+      dismiss.disabled = true;
+      void send({ type: 'dismissNotice', noticeId: notice.id }).then(() => {
+        dismiss.disabled = false;
+      });
+    });
+    banner.append(message, dismiss);
+    return banner;
+  };
+
+  // One-time banners (M-46, M-47). Only the changed ones are added or removed, so focus stays put;
+  // Dismiss goes through the SW, which owns `notices`.
+  const renderBanners = (): void => {
+    const shown = noticeList.filter(
+      (notice) => notice.notebookId === undefined || notebookNames.has(notice.notebookId),
+    );
+    const keep = new Set(shown.map((notice) => notice.id));
+    for (const [id, banner] of bannerById) {
+      if (keep.has(id)) continue;
+      const hadFocus =
+        banner.contains(document.activeElement) || document.activeElement === document.body;
+      const next = banner.nextElementSibling ?? banner.previousElementSibling;
+      banner.remove();
+      bannerById.delete(id);
+      if (!hadFocus || disposed) continue;
+      (next?.querySelector('button') ?? search).focus({ preventScroll: true });
+    }
+    for (const notice of shown) {
+      if (bannerById.has(notice.id)) continue;
+      const banner = buildBanner(notice);
+      bannerById.set(notice.id, banner);
+      banners.append(banner);
+    }
+  };
 
   const buildRow = (note: Note, now: number): HTMLLIElement => {
     const li = noteRow(note, now, rowActions);
@@ -358,13 +445,27 @@ export function renderList(
       filter = (await local.listFilter.get()) ?? 'active';
     }
     active = await readActive();
+    [google, noticeList] = await Promise.all([
+      local.google.get(),
+      local.notices.get().then((stored) => stored ?? []),
+    ]);
+    docId = (await getNotebook(active.id))?.docId;
+    backoffOffline = (await getQueueHead())?.lastReason === 'offline';
+    for (const notebook of await listNotebooks()) notebookNames.set(notebook.id, notebook.name);
     await readChanged(changed);
     await syncUndoText();
     if (disposed) return;
     loaded = true;
     activeOption.textContent = showing(active.name);
     filterSelect.value = filter;
-    head.update({ notebookName: active.name, ...countSync(notes) });
+    head.update({
+      notebookName: active.name,
+      ...countSync(notes),
+      google,
+      docId,
+      offline: !navigator.onLine || backoffOffline,
+    });
+    renderBanners();
     reconcile(false);
   };
 
@@ -409,11 +510,30 @@ export function renderList(
     reconcile(false);
   });
 
+  const onStorage: Parameters<typeof chrome.storage.onChanged.addListener>[0] = (changes, area) => {
+    if (area === 'local' && ('google' in changes || 'notices' in changes)) refresh();
+  };
+  // Back online: the header drops its Retry now button, so sync is kicked here instead.
+  // Not while paused: Retry now would end a Drive-full pause and raise a second alert.
+  const onOnline = (): void => {
+    if (google?.status === 'connected' && google.pausedReason === undefined) {
+      void send({ type: 'retryNow' });
+    }
+    refresh();
+  };
+  const onOffline = (): void => refresh();
+  chrome.storage.onChanged.addListener(onStorage);
+  window.addEventListener('online', onOnline);
+  window.addEventListener('offline', onOffline);
+
   refresh();
   return {
     refresh,
     dispose: () => {
       disposed = true;
+      chrome.storage.onChanged.removeListener(onStorage);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
       focusRowAfterUndo = undefined;
       status.clear();
       clearTimeout(searchTimer);

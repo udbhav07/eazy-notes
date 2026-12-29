@@ -80,17 +80,24 @@ const isGone = (error: unknown): boolean =>
   classify({ error, op: { attempts: 0, kills: 0 }, now: Date.now(), step: 'other' }).kind ===
   'recreate';
 
-async function addNotice(kind: Notice['kind'], notebookId: string): Promise<void> {
+/** Adds a banner; the one-time kinds are added once per notebook. */
+export async function addNotice(kind: Notice['kind'], notebookId: string): Promise<void> {
   const now = Date.now();
   const notices = (await local.notices.get()) ?? [];
   if (
-    kind === 'docAlmostFull' &&
+    kind !== 'docRecreated' &&
     notices.some((n) => n.kind === kind && n.notebookId === notebookId)
   )
     return;
   await local.notices.set(
     [...notices, { id: ulid(now), kind, notebookId, at: now }].slice(-NOTICES_MAX),
   );
+}
+
+/** Removes one banner (the popup's Dismiss). */
+export async function dismissNotice(noticeId: string): Promise<void> {
+  const notices = (await local.notices.get()) ?? [];
+  await local.notices.set(notices.filter((notice) => notice.id !== noticeId));
 }
 
 async function dropDocCache(notebookId: string): Promise<void> {

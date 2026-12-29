@@ -150,7 +150,7 @@ describe('noteRow actions', () => {
   it('calls onMove with the note', () => {
     const onMove = vi.fn();
     const target = note();
-    noteRow(target, NOW, { onMove, onDelete: vi.fn() })
+    noteRow(target, NOW, { onMove, onDelete: vi.fn(), onRetry: vi.fn() })
       .querySelector<HTMLButtonElement>('.move-button')
       ?.click();
     expect(onMove).toHaveBeenCalledExactlyOnceWith(target);
@@ -159,7 +159,7 @@ describe('noteRow actions', () => {
   it('disables both buttons until the delete reply is in', async () => {
     let reply: () => void = () => undefined;
     const onDelete = vi.fn(() => new Promise<void>((resolve) => (reply = resolve)));
-    const row = noteRow(note(), NOW, { onMove: vi.fn(), onDelete });
+    const row = noteRow(note(), NOW, { onMove: vi.fn(), onDelete, onRetry: vi.fn() });
     const remove = row.querySelector<HTMLButtonElement>('.delete-button');
     const move = row.querySelector<HTMLButtonElement>('.move-button');
     remove?.click();
@@ -291,10 +291,16 @@ describe('header', () => {
     const onFailed = vi.fn();
     const onSettings = vi.fn();
     const onNotebook = vi.fn();
-    const { element, update } = header({ onSettings, onFailed, onNotebook });
+    const { element, update } = header({
+      onSettings,
+      onFailed,
+      onNotebook,
+      onConnect: vi.fn(),
+      onRetryNow: vi.fn(),
+    });
     update({ notebookName: 'React', waiting: 3, failed: 1 });
     expect(element.querySelector('.status-line')?.textContent).toBe(
-      "React · 3 waiting · 1 didn't sync",
+      "React · Not connected · 3 will sync when you connect · 1 didn't sync",
     );
     element.querySelector<HTMLButtonElement>('.link-button')?.click();
     expect(onFailed).toHaveBeenCalledOnce();
@@ -309,6 +315,8 @@ describe('header', () => {
       onSettings: vi.fn(),
       onFailed: vi.fn(),
       onNotebook: vi.fn(),
+      onConnect: vi.fn(),
+      onRetryNow: vi.fn(),
     });
     document.body.append(element);
     update({ notebookName: 'Inbox', waiting: 0, failed: 0 });
@@ -325,10 +333,126 @@ describe('header', () => {
       onSettings: vi.fn(),
       onFailed: vi.fn(),
       onNotebook: vi.fn(),
+      onConnect: vi.fn(),
+      onRetryNow: vi.fn(),
     });
-    update({ notebookName: 'Inbox', waiting: 0, failed: 0 });
+    update({ notebookName: 'Inbox', waiting: 0, failed: 0, google: { status: 'connected' } });
     expect(element.querySelector('.status-line')?.textContent).toBe('Inbox');
     expect(element.querySelector<HTMLElement>('.link-button')?.hidden).toBe(true);
+  });
+});
+
+describe('header sync states', () => {
+  const handlers = () => ({
+    onSettings: vi.fn(),
+    onFailed: vi.fn(),
+    onNotebook: vi.fn(),
+    onConnect: vi.fn(),
+    onRetryNow: vi.fn(),
+  });
+  const base = { notebookName: 'Inbox', waiting: 3, failed: 1 };
+  const lineOf = (element: HTMLElement): string | null | undefined =>
+    element.querySelector('.status-line')?.textContent;
+  const actionOf = (element: HTMLElement): HTMLButtonElement | null =>
+    element.querySelector('.status-action');
+
+  it('shows Syncing while connected and online', () => {
+    const { element, update } = header(handlers());
+    update({ ...base, google: { status: 'connected' } });
+    expect(lineOf(element)).toBe("Inbox · Syncing 3… · 1 didn't sync");
+    expect(actionOf(element)?.hidden).toBe(true);
+  });
+
+  it('offers Retry now when offline', () => {
+    const h = handlers();
+    const { element, update } = header(h);
+    update({ ...base, google: { status: 'connected' }, offline: true });
+    expect(lineOf(element)).toBe("Inbox · Offline · 3 waiting · 1 didn't sync");
+    actionOf(element)?.click();
+    expect(h.onRetryNow).toHaveBeenCalledOnce();
+  });
+
+  it('offers Retry now when Drive is full', () => {
+    const { element, update } = header(handlers());
+    update({ ...base, google: { status: 'connected', pausedReason: 'driveFull' } });
+    expect(lineOf(element)).toContain('Google Drive is full');
+    expect(actionOf(element)?.textContent).toBe('Retry now');
+  });
+
+  it('offers Reconnect, with the wrong account named', () => {
+    const h = handlers();
+    const { element, update } = header(h);
+    update({ ...base, google: { status: 'reconnect', wrongAccountEmail: 'b@example.com' } });
+    expect(lineOf(element)).toContain('b@example.com');
+    actionOf(element)?.click();
+    expect(h.onConnect).toHaveBeenCalledOnce();
+  });
+
+  it('offers Connect even with nothing waiting, and shows Connecting', () => {
+    const { element, update } = header(handlers());
+    update({ ...base, waiting: 0, failed: 0, google: { status: 'disconnected' } });
+    expect(lineOf(element)).toBe('Inbox · Not connected');
+    expect(actionOf(element)?.textContent).toBe('Connect');
+    update({ ...base, google: { status: 'connecting' } });
+    expect(lineOf(element)).toContain('Connecting to Google…');
+    expect(actionOf(element)?.hidden).toBe(true);
+  });
+
+  it('starts the reconnect line with Reconnect Google', () => {
+    const { element, update } = header(handlers());
+    update({ ...base, failed: 0, google: { status: 'reconnect' } });
+    expect(lineOf(element)).toBe('Inbox · Reconnect Google');
+    update({ ...base, failed: 0, google: { status: 'reconnect', wrongAccountEmail: 'b@x.com' } });
+    expect(lineOf(element)).toMatch(/^Inbox · Reconnect Google · .*b@x\.com/);
+  });
+
+  it('links to the Doc only when connected and the Doc exists, and to the Drive folder', () => {
+    const { element, update } = header(handlers());
+    const links = (): (string | null)[] =>
+      Array.from(element.querySelectorAll('a:not([hidden])'), (a) => a.getAttribute('href'));
+    update({ ...base, google: { status: 'connected', folderId: 'f1' } });
+    expect(links()).toEqual(['https://drive.google.com/drive/folders/f1']);
+    update({ ...base, google: { status: 'connected', folderId: 'f1' }, docId: 'd1' });
+    expect(links()).toEqual([
+      'https://docs.google.com/document/d/d1',
+      'https://drive.google.com/drive/folders/f1',
+    ]);
+    update({ ...base, google: { status: 'reconnect', folderId: 'f1' }, docId: 'd1' });
+    expect(links()).toEqual(['https://drive.google.com/drive/folders/f1']);
+  });
+
+  it('moves focus to the notebook button when the focused action disappears', () => {
+    const { element, update } = header(handlers());
+    document.body.append(element);
+    const state = { ...base, google: { status: 'connected' as const }, offline: true };
+    update(state);
+    actionOf(element)?.focus();
+    update({ ...state, offline: false });
+    expect(document.activeElement).toBe(element.querySelector('.notebook-button'));
+    element.remove();
+  });
+
+  it('keeps focus on the action button across updates', () => {
+    const { element, update } = header(handlers());
+    document.body.append(element);
+    const state = { ...base, google: { status: 'connected' as const }, offline: true };
+    update(state);
+    const button = actionOf(element);
+    button?.focus();
+    update({ ...state, waiting: 2 });
+    expect(document.activeElement).toBe(button);
+    element.remove();
+  });
+});
+
+describe('failed row Retry', () => {
+  it('shows Retry only on a failed note and calls onRetry with it', () => {
+    const onRetry = vi.fn(() => Promise.resolve());
+    const actions = { onMove: vi.fn(), onDelete: vi.fn(), onRetry };
+    expect(noteRow(note(), NOW, actions).querySelector('.retry-button')).toBeNull();
+    const failed = note({ sync: 'failed', syncReason: 'google-retry-limit' });
+    noteRow(failed, NOW, actions).querySelector<HTMLButtonElement>('.retry-button')?.click();
+    expect(onRetry).toHaveBeenCalledExactlyOnceWith(failed);
   });
 });
 

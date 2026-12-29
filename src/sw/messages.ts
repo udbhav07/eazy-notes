@@ -22,6 +22,7 @@ import {
   undoDelete,
 } from './notebooks.ts';
 import { exportNotes } from './offscreenHost.ts';
+import { dismissNotice } from './sync/ops.ts';
 import { kick, retryNote, retryNow } from './sync/runner.ts';
 
 type Handlers = {
@@ -59,6 +60,7 @@ const handlers: Handlers = {
   undoDelete: (m) => undoDelete(m.noteId),
   retryNote: (m) => retryNote(m.noteId),
   retryNow: () => retryNow(),
+  dismissNotice: (m) => dismissNotice(m.noticeId),
   // Popup open sweeps and also kicks sync (§11).
   sweep: async () => {
     await sweep();

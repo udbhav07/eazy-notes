@@ -14,6 +14,7 @@ describe('isMessage', () => {
     { type: 'undoDelete', noteId: 'n1' },
     { type: 'retryNote', noteId: 'n1' },
     { type: 'retryNow' },
+    { type: 'dismissNotice', noticeId: 'x1' },
     { type: 'sweep' },
     { type: 'connectGoogle' },
     { type: 'disconnectGoogle' },
@@ -52,6 +53,7 @@ describe('isMessage', () => {
     ['deleteNote without an ID', { type: 'deleteNote' }],
     ['undoDelete without an ID', { type: 'undoDelete' }],
     ['retryNote without an ID', { type: 'retryNote' }],
+    ['dismissNotice without an ID', { type: 'dismissNotice' }],
     ['export without a target', { type: 'export' }],
   ])('rejects %s', (_name, message) => {
     expect(isMessage(message)).toBe(false);

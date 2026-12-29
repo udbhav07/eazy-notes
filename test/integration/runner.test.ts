@@ -34,7 +34,7 @@ vi.mock('../../src/sw/google/rateLimit.ts', () => ({
 vi.mock('../../src/sw/alerts.ts', () => alerts);
 vi.mock('../../src/sw/google/auth.ts', () => auth);
 
-const { kick, whenIdle } = await import('../../src/sw/sync/runner.ts');
+const { kick, retryNote, retryNow, whenIdle } = await import('../../src/sw/sync/runner.ts');
 
 const T0 = 1_700_000_000_000;
 let fake: GoogleFake;
@@ -692,5 +692,38 @@ describe('moves during a write', () => {
     });
     await run();
     expect((await ops()).map((o) => o.kind)).toEqual(['move']);
+  });
+});
+
+describe('retry', () => {
+  it('retryNote queues a failed note again behind the waiting ops, as pending', async () => {
+    const waitingSeq = await save('w');
+    await updateOp(waitingSeq, { status: 'waiting', nextAt: T0 + DRIVE_FULL_RECHECK_MS });
+    const oldSeq = await save('a');
+    await updateOp(oldSeq, { status: 'failed', lastReason: 'google-retry-limit' });
+    await (
+      await openDb()
+    ).put('notes', { ...note('a'), sync: 'failed', syncReason: 'google-retry-limit' });
+
+    await retryNote('a');
+    await whenIdle(); // The waiting op ahead of it holds the queue.
+
+    const seqs = (await ops()).map((op) => op.seq);
+    expect(seqs).not.toContain(oldSeq);
+    expect(Math.max(...seqs)).toBeGreaterThan(waitingSeq);
+    expect(seqs).toHaveLength(2);
+    expect((await getNote('a'))?.sync).toBe('pending');
+  });
+
+  it('retryNow clears the Drive-full pause and runs ops that were backing off', async () => {
+    const seq = await save('a');
+    await updateOp(seq, { status: 'waiting', nextAt: T0 + DRIVE_FULL_RECHECK_MS });
+    storage.set('google', { status: 'connected', pausedReason: 'driveFull' });
+
+    await retryNow();
+    await whenIdle();
+
+    expect((await getNote('a'))?.sync).toBe('synced');
+    expect(google().pausedReason).toBeUndefined();
   });
 });

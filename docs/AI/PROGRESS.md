@@ -3,19 +3,18 @@
 Live status log. Read this first. Only the lead edits this file; teammates report to the lead and never write here (see `CLAUDE.md` § Team). The lead updates it after every committed task, blocker and decision, and commits it together with the next task commit. Requirements and design stay in [PRD.md](PRD.md) and [ARCHITECTURE.md](ARCHITECTURE.md); refer to them by ID here.
 
 ## Current status
-- Milestone: 7 — Google Docs sync (in progress; M6 reviewed and approved by the user 2026-12-29)
+- Milestone: 7 — Google Docs sync (complete; waiting for the user's review)
 - Last updated: 2026-12-29
-- Summary: M6 is done.
-  - The save key works in Google Docs, canvas apps, PDFs and cross-site frames by going through the clipboard, and always puts back the previous clipboard text.
-  - Mode B refuses the same copied text twice in a row.
-  - The first need opens a one-time permission prompt. "Not now" skips only that save (the user's decision). The Settings switch turns the fallback on and off.
-  - Modes A and B and the offscreen idle close were verified in real Chrome.
-  - M7 so far: T-7.1, T-7.2, T-7.3, T-7.4, T-7.5 and T-7.6 are committed. Left: T-7.7, T-7.8, T-7.9 and T-7.10.
+- Summary: M7 is done. All ten tasks are committed, and M8 starts after the user's review.
+  - Saved notes and screenshots sync to one Google Doc per notebook, in order, one at a time. Screenshots go through a temporary link-shared Drive copy that is always deleted.
+  - Moves remove the old copy only if the user didn't change it; renames follow the notebook.
+  - The popup header shows the connection and sync state with Connect, Retry now or Reconnect, a Retry button on each failed note, and one-time banners.
+  - Final failures and Drive-full raise a Chrome notification plus the "!" badge. Placeholder icons ship in `src/icons/`.
+  - Verified against the Google fake only. A real Google account check is pending (Next up 1).
 
 ## Active work
 | Task ID | Owner (agent name) | Started | Notes |
 |---|---|---|---|
-| T-7.9 | fs-7-9 | 2026-12-29 | Started after the user approved M6 |
 
 ## Task board
 
@@ -60,8 +59,8 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 - [x] T-7.5 — Drive and Docs adapters (commit: 7bdeb67)
 - [x] T-7.6 — Sync runner and text append (commit: 9aa07b5)
 - [x] T-7.7 — Image append and public-link cleanup (commit: be867a2)
-- [x] T-7.8 — Move and rename sync ops (commit: see next entry)
-- [ ] T-7.9 — Sync status in the popup
+- [x] T-7.8 — Move and rename sync ops (commit: 750fe0c)
+- [x] T-7.9 — Sync status in the popup (commit: see next entry)
 - [x] T-7.10 — Sync alerts and debug info (commit: 241135d)
 
 ### M8 — Export and first run
@@ -157,7 +156,7 @@ Required by IMPLEMENTATION-PLAN M2 (Architecture §18). A fallback listed in §1
 | 2026-12-29 | Notice banners are dismissed through a new SW message, `dismissNotice {noticeId}`, because the popup may not write `notices`. T-7.9 also edits `src/shared/messages.ts`, `src/sw/messages.ts`, `src/shared/constants.ts` (`DOC_URL`), `src/popup/popup.html` (styles), `test/unit/popup/list.test.ts` and `test/e2e/popup-list.spec.ts`. When disconnected, the header reads 'Not connected · N will sync when you connect' (PRD M-29). | §4.2: the popup writes only listFilter. Raised by fs-7-9. | ARCHITECTURE §5.3 notices, §7.3 message table; IMPLEMENTATION-PLAN T-7.9 Files owned | ARCHITECTURE §5.3, §7.3; IMPLEMENTATION-PLAN T-7.9 (2026-12-29) |
 | 2026-12-29 | T-7.7 changes. (1) `classify()` also maps `AppError('google-bad-image')` to per-note permanent `google-bad-image`; an image that is corrupt, not a PNG, truncated or missing fails the note at once. (2) The image upload is scaled to `IMAGE_UPLOAD_MAX_WIDTH_PX` (1250 px, about 2× the default content width) and 25 MP, with the size read from the PNG header. (3) A failed temp-file delete is logged as `imageDelete`; the record stays for the runner's cleanup. (4) T-7.7 also edits `src/sw/sync/classify.ts`, `test/unit/sw/sync/classify.test.ts` and `test/integration/appendText.test.ts`. | §10.2 lists 'bad image' as per-note permanent; §10.3 named only Google and network errors as classifier input. Raised by rv-7-7. | ARCHITECTURE §10.3; IMPLEMENTATION-PLAN T-7.7 Files owned | ARCHITECTURE §10.3; IMPLEMENTATION-PLAN T-7.7 (2026-12-29) |
 | 2026-12-29 | Header wording (M-29). When disconnected, the header always shows the state with **Connect**, including when N = 0; `notConnected(0)` reads 'Not connected'. The access-lost line always starts 'Reconnect Google'. The only stored reason is the wrong-account email: when `wrongAccountEmail` is set, the wrongAccount text follows; other auth failures show no reason, and GoogleState gets no new field. The runner adds a `sharingBlocked` notice, once per notebook, when an op ends as `google-sharing-blocked`. T-7.9 also edits `src/shared/copy.ts` and `src/sw/sync/ops.ts` (dismissNotice, addNotice export). | rv-7-9 Q1. M-29 puts no condition on N; GoogleState stores no reason except the wrong-account email. | PRD M-29 (the reason wording); ARCHITECTURE §11, §5.3; IMPLEMENTATION-PLAN T-7.9 | PRD M-29; ARCHITECTURE §5.3, §11; IMPLEMENTATION-PLAN T-7.9 (2026-12-29) |
-| 2026-12-29 | T-7.8 changes. (1) After a move's removal, the old Doc's `docCache` entry is dropped, not updated; the next append does one full read. (2) A move removes the old copy only if the named range still ends where its paragraph's text ends; text the user typed after the note keeps the old copy in place. Image notes, which have no hash, get the same check. (3) A rename whose Doc is gone or denied clears the notebook's `docId` and finishes, with no notice (§10.2). (4) T-7.8 also edits `test/integration/appendText.test.ts`. | Raised by rv-7-8. The PRD key rule 'Moving a note the user edited: the old Doc is left alone'; buildRemove deletes to the paragraph end. | ARCHITECTURE §6.4 or §7.4 (docCache 'drop or update'), §10.2; IMPLEMENTATION-PLAN T-7.8 | pending |
+| 2026-12-29 | T-7.8 changes. (1) After a move's removal, the old Doc's `docCache` entry is dropped, not updated; the next append does one full read. (2) A move removes the old copy only if the named range still ends where its paragraph's text ends; text the user typed after the note keeps the old copy in place. Image notes, which have no hash, get the same check. (3) A rename whose Doc is gone or denied clears the notebook's `docId` and finishes, with no notice (§10.2). (4) T-7.8 also edits `test/integration/appendText.test.ts`. | Raised by rv-7-8. The PRD key rule 'Moving a note the user edited: the old Doc is left alone'; buildRemove deletes to the paragraph end. | ARCHITECTURE §6.4 or §7.4 (docCache 'drop or update'), §10.2; IMPLEMENTATION-PLAN T-7.8 | ARCHITECTURE §6.4, §10.2; IMPLEMENTATION-PLAN T-7.8 (2026-12-29) |
 
 ## Deviations from docs
 Anything built differently from PRD.md or ARCHITECTURE.md, and why. Each one needs the user's approval. Pre-approved §18 fallbacks go under Spike results, not here; a fallback that changes what a doc says also gets a Decisions row.
@@ -167,7 +166,14 @@ Anything built differently from PRD.md or ARCHITECTURE.md, and why. Each one nee
 | — | — | — | — | — | — |
 
 ## Next up
-1. User reviews M6. M7 then continues: T-7.7 (image append) and T-7.10 (alerts) can run in parallel. T-7.9 (sync status in the popup) also becomes possible, as T-7.4 and T-7.6 are done. T-7.8 follows T-7.7.
+1. The user reviews M7. Checks with a real Google account, in Chrome with the dev build:
+   - Connect from Settings, save 2 text notes and 1 screenshot, and check they appear in order in the notebook's Doc. The screenshot must not remain in Drive's `screenshots` folder.
+   - Type text right after a synced note in the Doc, move that note to another notebook, and check the old copy and your text stay.
+   - Rename a notebook and check its Doc is renamed.
+   - Turn off Wi-Fi, save a note ("Offline · 1 waiting"), turn Wi-Fi on, and check it syncs at once while the popup is open, or within about a minute otherwise.
+   - Delete the Doc in Drive, save a note, and check a new Doc and the "Doc was deleted" banner.
+   - Disconnect and check the header shows "Not connected" with Connect. Check that sync notifications show the placeholder icon.
+   M8 starts after the user's approval.
 2. Manual check for the M5 review: screenshot crop at 125/150/200% display scaling (§13, §15.4); e2e covers page zoom only.
 3. Known small gaps, not blocking: on a Chrome network-error page under an http URL the switcher hotkey does nothing (no "!"); if the last visible row leaves the list while focused, focus drops to <body>; in-page switcher name errors show as a toast, not inline; screenshot's silent cancel on navigation relies on Chrome's error wording (a change shows "!" instead; safe direction); a forced SW stop while the in-page switcher is open loses the pick (accepted).
 4. E2E is load-sensitive when several agents run full suites at once: teammates run only their own specs, and the lead runs the full suite.
