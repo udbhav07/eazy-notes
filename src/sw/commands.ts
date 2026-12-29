@@ -42,7 +42,8 @@ export async function toastNowSaving(notebookId: string, tabId?: number): Promis
 /** Last resort when nothing can be drawn: toast if the page allows it, else the "!" badge (R-2). */
 async function pointToIcon(tabId: number | undefined): Promise<void> {
   if (tabId === undefined) return chrome.action.setBadgeText({ text: '!' });
-  if (!(await showToast(tabId, text.clickIconToSwitch))) await flashBadge('!', tabId);
+  if (!(await showToast(tabId, text.clickIconToSwitch)))
+    await flashBadge('!', tabId, text.clickIconToSwitch);
 }
 
 async function applyChoice(choice: Exclude<SwitcherChoice, null>, tabId: number): Promise<void> {
@@ -58,7 +59,8 @@ async function applyChoice(choice: Exclude<SwitcherChoice, null>, tabId: number)
   } catch (error) {
     const code = error instanceof AppError ? error.code : 'internal';
     if (!(error instanceof AppError)) console.error('[sw] switcher choice failed', error);
-    if (!(await showToast(tabId, errorMessage(code, 'other')))) await flashBadge('!', tabId);
+    const message = errorMessage(code, 'other');
+    if (!(await showToast(tabId, message))) await flashBadge('!', tabId, message);
   }
 }
 

@@ -5,6 +5,7 @@ import type { CaptureResult } from '../../../src/page/capture.ts';
 import { probe, type ProbeFacts } from '../../../src/page/probe.ts';
 import { toast } from '../../../src/page/ui.ts';
 import { DB_NAME, ERROR_TOAST_MS, INBOX_ID } from '../../../src/shared/constants.ts';
+import { errorMessage } from '../../../src/shared/copy.ts';
 import { getQueueHead, listNotes } from '../../../src/shared/db.ts';
 import { createNotebook } from '../../../src/shared/db.write.ts';
 import type { Notebook } from '../../../src/shared/types.ts';
@@ -147,6 +148,8 @@ let captureFails: boolean;
 let toastFails: boolean;
 let toasts: unknown[][];
 let badges: chrome.action.BadgeTextDetails[];
+let titles: chrome.action.TitleDetails[];
+let notifications: string[];
 let broadcasts: unknown[];
 let executeScript: ReturnType<typeof vi.fn>;
 
@@ -181,6 +184,16 @@ function fakeChrome(): unknown {
       setBadgeText: (details: chrome.action.BadgeTextDetails) => {
         badges.push(details);
         return Promise.resolve();
+      },
+      setTitle: (details: chrome.action.TitleDetails) => {
+        titles.push(details);
+        return Promise.resolve();
+      },
+    },
+    notifications: {
+      create: (_id: string, options: chrome.notifications.NotificationOptions) => {
+        notifications.push(options.message ?? '');
+        return Promise.resolve('');
       },
     },
     runtime: { getPlatformInfo: () => Promise.resolve({ os: 'linux' }) },
@@ -233,6 +246,8 @@ beforeEach(async () => {
   toastFails = false;
   toasts = [];
   badges = [];
+  titles = [];
+  notifications = [];
   broadcasts = [];
   runner.kick.mockReset();
   vi.useFakeTimers({ now: T0, toFake: ['Date', 'setTimeout'] });
@@ -348,10 +363,14 @@ describe('saveSelection', () => {
     ]);
   });
 
-  it('shows only the "!" badge on a restricted page and injects nothing', async () => {
+  it('shows the "!" badge with the reason on a restricted page and injects nothing', async () => {
     await saveSelection({ ...TAB, url: 'chrome://settings/' });
     expect(executeScript).not.toHaveBeenCalled();
     expect(badges).toEqual([{ text: '!', tabId: TAB_ID }]);
+    const reason = errorMessage('restricted-page', 'other');
+    expect(reason).toContain("can't save on this page");
+    expect(titles).toEqual([{ title: reason, tabId: TAB_ID }]);
+    expect(notifications).toEqual([reason]);
   });
 
   it('shows the "!" badge when injection fails on a tab with no known URL', async () => {

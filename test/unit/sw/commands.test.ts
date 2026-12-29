@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { switcher, type SwitcherChoice } from '../../../src/page/switcher.ts';
 import { toast } from '../../../src/page/ui.ts';
+import { text } from '../../../src/shared/copy.ts';
 
 const services = vi.hoisted(() => ({
   saveSelection: vi.fn(),
@@ -241,13 +242,13 @@ describe('switch-notebook', () => {
     it('puts a "!" badge on a page Chrome never lets us script', async () => {
       pageAllowsScripts = false;
       await onCommand('switch-notebook', { id: 7, url: 'chrome://extensions/' } as chrome.tabs.Tab);
-      expect(services.flashBadge).toHaveBeenCalledExactlyOnceWith('!', 7);
+      expect(services.flashBadge).toHaveBeenCalledExactlyOnceWith('!', 7, text.clickIconToSwitch);
     });
 
     it('puts a "!" badge when the page address is unknown and scripting fails', async () => {
       pageAllowsScripts = false;
       await onCommand('switch-notebook', { id: 7 } as chrome.tabs.Tab);
-      expect(services.flashBadge).toHaveBeenCalledExactlyOnceWith('!', 7);
+      expect(services.flashBadge).toHaveBeenCalledExactlyOnceWith('!', 7, text.clickIconToSwitch);
     });
 
     it('treats a rejection on a reachable page as dismissed, with no toast or badge', async () => {

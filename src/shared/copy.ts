@@ -235,7 +235,7 @@ export const connectError = {
 /** Error text for every code except `clipboard-stale`, which needs the copy key. */
 const errorText: Readonly<Record<Exclude<ErrorCode, 'clipboard-stale'>, string>> = {
   'nothing-selected': text.nothingSelected,
-  'restricted-page': `${APP_NAME} can't run on this page`,
+  'restricted-page': `${APP_NAME} can't save on this page. Chrome blocks extensions on its own pages, the Chrome Web Store and extension pages. Open a website and try again.`,
   'capture-failed': "Couldn't read the selection. Try again.",
   'capture-rate-limited': text.tooFast,
   'clipboard-denied': text.cantReadSelection,

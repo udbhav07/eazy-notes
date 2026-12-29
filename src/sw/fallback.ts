@@ -95,7 +95,7 @@ async function requestGrant(tabId: number, mode: 'A' | 'B', frameId: number): Pr
 }
 
 async function notify(tabId: number, line: string): Promise<void> {
-  if (!(await showToast(tabId, line))) await flashBadge('!', tabId);
+  if (!(await showToast(tabId, line))) await flashBadge('!', tabId, line);
 }
 
 /** Messages the grant view posts on the `grant` port. */

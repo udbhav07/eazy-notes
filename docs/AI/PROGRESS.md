@@ -15,6 +15,9 @@ Live status log. Read this first. Only the lead edits this file; teammates repor
 - [ ] §15.4 manual checklist with a real Google account.
 - [ ] M7 real-Google-account checks.
 
+## Build to-do (user, 2026-12-29)
+- [ ] Quick switcher (Ctrl+Shift+Y, popup and in-page): show a visible **+ New notebook** option at all times. Today "Create notebook "<name>"" appears only after typing a name that matches no notebook, so users don't find it (M-16, M-18; `notebookPicker.ts`, `page/switcher.ts`).
+
 ## Future ideas (user, 2026-12-29; not planned yet)
 Medium effort:
 - Add a comment to a saved clip ("why I saved this").
@@ -200,6 +203,8 @@ Anything built differently from PRD.md or ARCHITECTURE.md, and why. Each one nee
 | 2026-12-29 | The backup reminder is removed: no list banner, no "Last backup" line, and no `lastExportAt` key or 7-day rule. The Google Docs are the backup, the not-connected warning asks the user to connect, and the download buttons make a local copy on demand. | PRD M-35, Q-7; ARCHITECTURE §5.3, §6.3, §11, §15 | The user found the Export now button a duplicate of Download all notebooks, and the backup line confusing. | Yes, user 2026-12-29 | PRD M-35, Q-7; ARCHITECTURE §5.3, §6.3, §11, §15 (2026-12-29) |
 | 2026-12-29 | Settings: each section is a card, shortcuts show as key caps, and the copy-fallback switch gets an explanation. There's a new **Remove extension** card: the dialog warns how many local notes will be deleted, and offers "Download all notes, then remove" (`export {uninstall: true}`, then `management.uninstallSelf`), "Remove without downloading" or Cancel. New `choiceDialog.ts`, `downloadDialog.ts`, `icons.ts`. | PRD M-33, M-55 (new), FR-28 note; ARCHITECTURE §4.1, §5.4, §6.3, §9.4 | User request. | Yes, user 2026-12-29 | PRD M-33, M-55 (new), FR-28 note; ARCHITECTURE §4.1, §5.4, §6.3, §9.4 (2026-12-29) |
 | 2026-12-29 | The welcome page is rebuilt in the same theme: a header, then three numbered steps (pin it, with a toolbar picture; save your first note, with the shortcut as key caps; connect Google, optional with "skip for now"), then cards for shortcuts, notebooks, the copy fallback and backups. | PRD M-48; ARCHITECTURE §19 | User request after comparing similar extensions' welcome pages. | Yes, user 2026-12-29 | PRD M-48; ARCHITECTURE §19 (2026-12-29) |
+| 2026-12-29 | Where no toast can show (Chrome's own pages, the Web Store, extension pages including the welcome page), the "!" badge now comes with the reason as a Chrome notification (id `page-blocked`, replaced on each press) and as the icon's tooltip on that tab. The restricted-page text explains that Chrome blocks extensions there. | PRD M-23 | The user saw only a bare "!" on the welcome page and chrome://extensions, with no explanation. | Yes, user 2026-12-29 | PRD M-23 (2026-12-29) |
+| 2026-12-29 | The home page and privacy policy move from GitHub Pages to Cloudflare (Workers static assets, `wrangler.jsonc`) at `eazy-notes.udbhavsai.com`. `site/` becomes plain HTML (no Jekyll), and `pages.yml` is removed. The privacy policy now covers the Drive sync switch, the Google Docs copy (.docx), Remove extension and the blocked-page notification. | ARCHITECTURE §3, §4.1, §12.3, §19; PRD release setup | The user wants the pages on their own domain, already on Cloudflare; the policy must match what the extension does for store and Google review. | Yes, user 2026-12-29 | ARCHITECTURE §3, §4.1, §12.3, §19; PRD (2026-12-29) |
 
 ## Next up
 1. T-9.4: the user's store steps (Blockers row). The M7 real-Google-account checks are still open for the user, along with the §15.4 manual checklist.

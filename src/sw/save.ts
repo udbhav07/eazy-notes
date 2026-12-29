@@ -286,13 +286,13 @@ function alertLine(alerts: PendingAlerts | undefined): string | undefined {
   return lines.length > 0 ? lines.join(' ') : undefined;
 }
 
-/** Restricted pages get only the "!" badge; elsewhere the error toast, or "!" if it can't show. */
+/** Restricted pages get the "!" badge with the reason; elsewhere the error toast, or that "!". */
 export async function reportFailure(tabId: number, error: unknown): Promise<void> {
   const code = error instanceof AppError ? error.code : 'internal';
+  const message = errorMessage(code, await platform());
   const shown =
-    code !== 'restricted-page' &&
-    (await showToast(tabId, errorMessage(code, await platform()), undefined, ERROR_TOAST_MS));
-  if (!shown) await flashBadge('!', tabId);
+    code !== 'restricted-page' && (await showToast(tabId, message, undefined, ERROR_TOAST_MS));
+  if (!shown) await flashBadge('!', tabId, message);
 }
 
 /** Shows the toast in the top frame; false when the page can't take it (M-23). */
